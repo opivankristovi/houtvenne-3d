@@ -3,15 +3,19 @@ import * as THREE from 'three';
 const ROLL = { road: .0065, cycle: .0065, paving: .010, gravel: .018, grass: .050, ground: .035 }, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
 export class Input {
   constructor(el, on) {
-    this.k = new Set(); this.yaw = 0; this.pitch = 0; this.idle = 9; this.zoom = 1; this.on = on; this.enabled = false; this.sens = 1; this.inv = false; let drag = false;
+    this.k = new Set(); this.yaw = 0; this.pitch = 0; this.idle = 9; this.zoom = 1; this.on = on; this.enabled = false; this.sens = 1; this.inv = false; this.touch = null; const P = new Map(); let pinch = 0, tap = null;
     addEventListener('keydown', e => { if (e.ctrlKey || e.metaKey || e.altKey) return; if (!this.enabled && e.code !== 'Escape' && e.code !== 'KeyM') return; if (!e.repeat) { this.k.add(e.code); on(e.code); } if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault(); });
     addEventListener('keyup', e => this.k.delete(e.code)); addEventListener('blur', () => this.k.clear());
-    el.addEventListener('pointerdown', e => { drag = true; el.setPointerCapture(e.pointerId); }); el.addEventListener('pointerup', () => drag = false); el.addEventListener('pointercancel', () => drag = false);
-    el.addEventListener('pointermove', e => { if (!drag) return; this.yaw -= e.movementX * .0042 * this.sens; this.pitch = clamp(this.pitch + e.movementY * .0035 * this.sens * (this.inv ? -1 : 1), -1.1, 1.2); this.idle = 0; });
+    // one pointer looks around, two pinch to zoom; positions are tracked here because movementX is unreliable for touch
+    const span = () => { const [a, b] = [...P.values()]; return Math.hypot(a.x - b.x, a.y - b.y) || 1; };
+    el.addEventListener('pointerdown', e => { if (P.size > 1) return; P.set(e.pointerId, { x: e.clientX, y: e.clientY }); el.setPointerCapture(e.pointerId); tap = P.size === 1 && e.pointerType !== 'mouse' ? { x: e.clientX, y: e.clientY, t: e.timeStamp } : null; if (P.size === 2) pinch = span(); });
+    el.addEventListener('pointermove', e => { const p = P.get(e.pointerId); if (!p) return; const dx = e.clientX - p.x, dy = e.clientY - p.y, k = e.pointerType === 'touch' ? 1.4 : 1; p.x = e.clientX; p.y = e.clientY; if (tap && Math.hypot(p.x - tap.x, p.y - tap.y) > 9) tap = null; this.idle = 0;
+      if (P.size === 2) { const s = span(); this.zoom = clamp(this.zoom * pinch / s, .45, 5); pinch = s; return; } this.yaw -= dx * .0042 * k * this.sens; this.pitch = clamp(this.pitch + dy * .0035 * k * this.sens * (this.inv ? -1 : 1), -1.1, 1.2); });
+    const up = e => { if (!P.delete(e.pointerId)) return; if (tap && e.type === 'pointerup' && e.timeStamp - tap.t < 350) on('Tap'); tap = null; }; for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(t, up);
     el.addEventListener('wheel', e => { this.zoom = clamp(this.zoom * Math.exp(e.deltaY * .001), .45, 5); e.preventDefault(); }, { passive: false });
   }
   read(dt) {
-    const k = this.k, d = (...c) => c.some(q => k.has(q)); let s = (d('KeyA', 'ArrowLeft') ? 1 : 0) - (d('KeyD', 'ArrowRight') ? 1 : 0), p = d('KeyW', 'ArrowUp') ? 1 : 0, b = d('KeyS', 'ArrowDown') ? 1 : 0, sp = d('ShiftLeft', 'ShiftRight');
+    const k = this.k, d = (...c) => c.some(q => k.has(q)); let s = (d('KeyA', 'ArrowLeft') ? 1 : 0) - (d('KeyD', 'ArrowRight') ? 1 : 0), p = d('KeyW', 'ArrowUp') ? 1 : 0, b = d('KeyS', 'ArrowDown') ? 1 : 0, sp = d('ShiftLeft', 'ShiftRight'); const T = this.touch; if (T) { if (T.steer) s = T.steer; p = Math.max(p, T.pedal); b = Math.max(b, T.brake); sp ||= T.sprint; }
     const g = navigator.getGamepads?.()[0]; if (g?.connected) { const dz = v => Math.abs(v) < .14 ? 0 : v; if (dz(g.axes[0])) s = -g.axes[0]; p = Math.max(p, g.buttons[7]?.value || 0); b = Math.max(b, g.buttons[6]?.value || 0); sp ||= g.buttons[0]?.pressed; const rx = dz(g.axes[2] || 0), ry = dz(g.axes[3] || 0); if (rx || ry) { this.yaw -= rx * 2.4 * dt; this.pitch = clamp(this.pitch + ry * 1.6 * dt, -1.1, 1.2); this.idle = 0; } const now = g.buttons.map(q => q.pressed), was = this._gb || []; [[2, 'Space'], [3, 'KeyC'], [9, 'Escape'], [8, 'KeyM']].forEach(([i, c]) => { if (now[i] && !was[i]) this.on(c); }); this._gb = now; }
     this.idle += dt; return { steer: this.enabled ? s : 0, pedal: this.enabled ? p : 0, brake: this.enabled ? b : 0, sprint: sp };
   }
@@ -41,7 +45,7 @@ export class CameraRig {
   update(dt, r, inp) {
     const c = this.c; if (inp.idle > 1.6 && Math.abs(r.speed) > 1) { inp.yaw = damp(Math.atan2(Math.sin(inp.yaw), Math.cos(inp.yaw)), 0, 1.6, dt); inp.pitch = damp(inp.pitch, 0, 1.6, dt); }
     let dy = Math.atan2(Math.sin(r.yaw - this.yaw), Math.cos(r.yaw - this.yaw)); this.yaw += this.first ? dy : dy * (1 - Math.exp(-(this.mode === 2 ? 30 : 3.6) * dt));
-    const fov = (this.mode === 2 ? 72 : 58) + clamp(r.speed, 0, 14) * .75; c.fov = this.first ? fov : damp(c.fov, fov, 3, dt);
+    const fov = (this.mode === 2 ? 72 : 58) + clamp(r.speed, 0, 14) * .75 + (c.aspect < 1 ? 26 * Math.min(1, (1 - c.aspect) * 1.7) : 0); c.fov = this.first ? fov : damp(c.fov, fov, 3, dt);
     if (this.mode === 2) { r.m.group.updateMatrixWorld(true); r.m.eye.getWorldPosition(c.position); r.hy = clamp(inp.yaw, -1.2, 1.2); r.hp = 0; const y = this.yaw + inp.yaw, p = -.10 - inp.pitch + r.pitch * .6; c.rotation.order = 'YXZ'; c.rotation.set(p, y, r.lean * .45); c.near = .08; }
     else { r.hy = r.hp = 0; const [D, H, L] = [[4.1, 1.95, 1.25], [2.5, 1.5, 1.15], , [15, 9, .8]][this.mode], z = inp.zoom, y = this.yaw + inp.yaw, e = Math.atan2(H - L, D) + inp.pitch * .9, d = Math.hypot(D, H - L) * z; this.t.set(r.p.x, r.p.y + L, r.p.z); const dx = Math.sin(y) * Math.cos(e) * d, dz = Math.cos(y) * Math.cos(e) * d; const f = this.v.ray(this.t.x, this.t.z, this.t.x + dx * 1.1, this.t.z + dz * 1.1); this.k = this.first ? 1 : damp(this.k, H * z < 6 ? Math.min(1, Math.max(.18, f * 1.1 - .08)) : 1, f < this.k ? 14 : 2.5, dt); const k = this.k; c.position.set(this.t.x + dx * k, this.t.y + Math.sin(e) * d * k + (1 - k) * .5, this.t.z + dz * k); c.position.y = Math.max(c.position.y, this.v.height(c.position.x, c.position.z) + .35); c.near = .15; c.up.set(0, 1, 0); this.t.x -= Math.sin(this.yaw) * .9; this.t.z -= Math.cos(this.yaw) * .9; c.lookAt(this.t); c.rotateZ(r.lean * .10); }
     c.updateProjectionMatrix(); this.first = false;

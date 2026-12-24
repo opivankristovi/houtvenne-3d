@@ -1,7 +1,7 @@
 // Terrain, buildings, markings, water, poles
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { buf, json, bitmap, tex, arrayTex } from './data.js';
+import { MEM, buf, json, bitmap, tex, arrayTex } from './data.js';
 
 export const U = { uTime: { value: 0 }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Color(1, 1, 1) }, uNight: { value: 0 }, uWind: { value: 1 }, uSkyH: { value: new THREE.Color() }, uSkyZ: { value: new THREE.Color() } };
 const NOISE = /* glsl */`
@@ -15,7 +15,8 @@ export function patch(mat, csm, key, fn) {
 export class World {
   constructor(scene, village, csm, q) { this.scene = scene; this.v = village; this.csm = csm; this.q = q; this.group = new THREE.Group(); scene.add(this.group); this.cells = []; this.tiles = new Map(); }
   async load(progress, focus) {
-    const [bc, bn, gc, gn, galb] = await Promise.all([arrayTex('tex_bld_c.jpg', true), arrayTex('tex_bld_n.png', false), arrayTex('tex_gnd_c.jpg', true), arrayTex('tex_gnd_n.png', false), bitmap('galb.jpg')]);
+    const L = this.q.lite, jobs = [['tex_bld_c.jpg', true], ['tex_bld_n.png', false], ['tex_gnd_c.jpg', true], ['tex_gnd_n.png', false]].map(([f, s]) => () => arrayTex(f, s, L ? 4 : 8, L)); jobs.push(() => bitmap('galb.jpg').then(b => L ? createImageBitmap(b, { resizeWidth: b.width >> 1, resizeHeight: b.height >> 1, resizeQuality: 'high', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }).then(s => { b.close(); return s; }) : b));
+    let R = []; if (L) for (const j of jobs) R.push(await j()); else R = await Promise.all(jobs.map(j => j())); const [bc, bn, gc, gn, galb] = R; // phones decode one at a time to keep the memory peak low
     this.bc = bc; this.bn = bn; this.gc = gc; this.gn = gn; this.galb = tex(galb, true, 8); progress(.3, 'Materials');
     this._terrain(); this._bmat(); await this._water();
     const cells = await json('cells.json'), pc = this.v.meta.pcells; const list = [...cells.map(c => ['b', ...c]), ...pc.map(c => ['p', ...c])].sort((a, b) => Math.hypot(a[3] - focus.x, a[4] - focus.z) - Math.hypot(b[3] - focus.x, b[4] - focus.z));
@@ -63,7 +64,7 @@ export class World {
     for (let k = 0; k < 2; k++) { const nv = h[k * 2], ni = h[k * 2 + 1]; if (!nv) { out.push(null); continue; }
       const s16 = new Int16Array(b, o, nv * 10), s8 = new Int8Array(b, o, nv * 20), u8 = new Uint8Array(b, o, nv * 20), P = new Int16Array(nv * 4), N = new Int8Array(nv * 4), T = new Int16Array(nv * 4), C = new Uint8Array(nv * 4);
       for (let v = 0, a = 0, c = 0, d = 0; v < nv; v++, a += 10, c += 20, d += 4) { P[d] = s16[a]; P[d + 1] = s16[a + 1]; P[d + 2] = s16[a + 2]; T[d + 2] = s16[a + 3]; N[d] = s8[c + 8]; N[d + 1] = s8[c + 9]; N[d + 2] = s8[c + 10]; T[d] = s16[a + 6]; T[d + 1] = s16[a + 7]; C[d] = u8[c + 16]; C[d + 1] = u8[c + 17]; C[d + 2] = u8[c + 18]; C[d + 3] = u8[c + 19]; } o += nv * 20;
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 4)); g.setAttribute('normal', new THREE.BufferAttribute(N, 4, true)); g.setAttribute('aUv', new THREE.BufferAttribute(T, 4)); g.setAttribute('aCol', new THREE.BufferAttribute(C, 4, true)); g.setIndex(new THREE.BufferAttribute(new Uint32Array(b, o, ni), 1)); o += ni * 4; g.computeBoundingSphere();
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 4)); g.setAttribute('normal', new THREE.BufferAttribute(N, 4, true)); g.setAttribute('aUv', new THREE.BufferAttribute(T, 4)); g.setAttribute('aCol', new THREE.BufferAttribute(C, 4, true)); g.setIndex(new THREE.BufferAttribute(new Uint32Array(b, o, ni).slice(), 1)); o += ni * 4; g.computeBoundingSphere(); const drop = function () { this.array = null; }; g.index.onUpload(drop); for (const a in g.attributes) g.attributes[a].onUpload(drop);
       const m = new THREE.Mesh(g, type === 'p' && k ? this.dmat : this.bmat); m.scale.setScalar(.005); m.position.set(ox, 0, oz); m.receiveShadow = true; m.castShadow = !(type === 'p' && k); if (type === 'b' && k) m.castShadow = false; m.updateMatrixWorld(); m.matrixAutoUpdate = false; this.group.add(m); out.push(m); }
     this.cells.push({ ox, oz, type, base: out[0], det: out[1] }); this.dirty = true;
   }
@@ -88,7 +89,7 @@ export class World {
   update(x, z, force) {
     if (!force && !this.dirty && Math.hypot(x - this.lx, z - this.lz) < 5) return; this.lx = x; this.lz = z; this.dirty = false; const v = this.v, R = this.q.tileDist;
     for (const m of this.chunks) { const u = m.userData, d = Math.max(0, Math.hypot(u.cx - x, u.cz - z) - 60), l = d < 160 ? 0 : d < 420 ? 1 : d < 1000 ? 2 : 3; if (l !== u.lod) { m.geometry = this._geo(m, l); u.lod = l; } let mat = this.far; if (d < R) { const t = this._tile(Math.floor(u.i / 5), Math.floor(u.j / 5)); if (t.ok) mat = t.mat; } m.material = mat; }
-    for (const [k, t] of this.tiles) if (t.ok && performance.now() - t.used > 20000 && this.tiles.size > 12) { for (const q of ['uAlb', 'uMA', 'uMB']) { t.un[q].value.image.close?.(); t.un[q].value.dispose(); } t.mat.dispose(); this.tiles.delete(k); }
+    for (const [k, t] of this.tiles) if (t.ok && performance.now() - t.used > (MEM.lite ? 6000 : 20000) && this.tiles.size > (MEM.lite ? 5 : 12)) { for (const q of ['uAlb', 'uMA', 'uMB']) { t.un[q].value.image.close?.(); t.un[q].value.dispose(); } t.mat.dispose(); this.tiles.delete(k); }
     for (const c of this.cells) { const d = Math.hypot(Math.max(0, Math.abs(c.ox - x) - 125), Math.max(0, Math.abs(c.oz - z) - 125)); if (c.det) c.det.visible = d < (c.type === 'p' ? 260 : this.q.detailDist); if (c.type === 'p' && c.base) c.base.visible = d < 500; }
   }
 }

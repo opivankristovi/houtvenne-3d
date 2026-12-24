@@ -1,7 +1,8 @@
 import './hud.css';
+import { COARSE } from './touch.js';
 
 const STORE_KEY = 'houtvenne.settings';
-const DEFAULTS = { quality: 'high', time: 14, clouds: 0.35, volume: 0.7, invertY: false, sensitivity: 1, showFps: false };
+const DEFAULTS = { quality: COARSE ? 'low' : 'high', time: 14, clouds: 0.35, volume: 0.7, invertY: false, sensitivity: 1, showFps: false };
 const QUALITIES = ['low', 'medium', 'high', 'ultra'];
 const RANGES = { time: [0, 24], clouds: [0, 1], volume: [0, 1], sensitivity: [0.2, 3] };
 const ATTRIBUTION = 'Data: © OpenStreetMap contributors (ODbL) · Digitaal Vlaanderen — GRB, DHMV II, orthophotos (Modellicentie Gratis Hergebruik)';
@@ -19,6 +20,15 @@ const CONTROLS = [
   [['H'], 'Hide HUD'],
   [['R'], 'Reset to road'],
   [['Esc'], 'Pause and settings'],
+];
+const TOUCH_CONTROLS = [
+  ['Left thumb', 'Slide left or right to steer'],
+  ['Pedal', 'Hold to ride'],
+  ['Sprint', 'Slide up from Pedal'],
+  ['Brake', 'Hold; reverses when stopped'],
+  ['Drag the view', 'Look around'],
+  ['Pinch', 'Zoom'],
+  ['Tap the minimap', 'Open the map'],
 ];
 const MINI_SIZE = 190;
 const MINI_RANGE = 140; // metres from centre to rim
@@ -154,7 +164,15 @@ export class Hud {
       table.append(li);
     }
 
-    card.append(load, go, table, el('p', 'hv-note', 'Gamepad supported'), el('p', 'hv-attrib', ATTRIBUTION));
+    const touchTable = el('ul', 'hv-controls hv-controls-touch hv-if-touch');
+    for (const [how, what] of TOUCH_CONTROLS) {
+      const li = el('li');
+      li.append(el('strong', '', how), el('span', '', what));
+      touchTable.append(li);
+    }
+    table.classList.add('hv-if-keys');
+
+    card.append(load, go, table, touchTable, el('p', 'hv-note', 'Gamepad supported'), el('p', 'hv-attrib', ATTRIBUTION));
     screen.append(card);
     this.el.append(screen);
     Object.assign(this, { _start: screen, _bar: bar, _barFill: fill, _loadLabel: label, _go: go });
@@ -441,7 +459,7 @@ export class Hud {
 
     const head = el('header', 'hv-map-head');
     const title = el('div');
-    title.append(el('h2', '', 'Houtvenne'), el('p', '', 'Drag to pan, scroll to zoom, pick a place to ride from there'));
+    title.append(el('h2', '', 'Houtvenne'), el('p', 'hv-if-keys', 'Drag to pan, scroll to zoom, pick a place to ride from there'), el('p', 'hv-if-touch', 'Drag to pan, pinch to zoom, tap a place to ride from there'));
     const tools = el('div', 'hv-map-tools');
     const zoomIn = button('hv-btn hv-btn-square', '+', () => this._zoomMap(1.4));
     zoomIn.setAttribute('aria-label', 'Zoom in');
@@ -455,12 +473,38 @@ export class Hud {
 
     let drag = null;
     let dragged = false;
+    const fingers = new Map();
+    const pinch = () => {
+      const [a, b] = [...fingers.values()];
+      const r = stage.getBoundingClientRect();
+      return { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, x: (a.x + b.x) / 2 - r.left, y: (a.y + b.y) / 2 - r.top };
+    };
+    let grip = null;
     stage.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
+      if (e.pointerType === 'touch' && fingers.size < 2) {
+        fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (fingers.size === 2) {
+          for (const id of fingers.keys()) stage.setPointerCapture(id);
+          grip = pinch();
+          drag = null;
+          return;
+        }
+      }
+      if (fingers.size > 1) return;
       drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
       dragged = false;
     });
     stage.addEventListener('pointermove', (e) => {
+      if (fingers.has(e.pointerId)) fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (grip && fingers.size === 2) {
+        const g = pinch();
+        this._view.cx -= (g.x - grip.x) / this._view.s;
+        this._view.cz -= (g.y - grip.y) / this._view.s;
+        this._zoomMap(g.d / grip.d, g.x, g.y);
+        grip = g;
+        return;
+      }
       if (!drag || e.pointerId !== drag.id) return;
       const dx = e.clientX - drag.x;
       const dy = e.clientY - drag.y;
@@ -476,7 +520,14 @@ export class Hud {
       drag.y = e.clientY;
       this._moveMap();
     });
-    const end = () => { drag = null; stage.classList.remove('is-dragging'); };
+    const end = (e) => {
+      const tracked = fingers.delete(e.pointerId);
+      if (e.pointerType === 'touch' && !tracked) return;
+      grip = null;
+      // after a pinch the finger that stays down goes on panning
+      const rest = [...fingers][0];
+      drag = rest ? { id: rest[0], x: rest[1].x, y: rest[1].y } : null; stage.classList.remove('is-dragging');
+    };
     stage.addEventListener('pointerup', end);
     stage.addEventListener('pointercancel', end);
     stage.addEventListener('wheel', (e) => {
@@ -643,6 +694,13 @@ export class Hud {
     const actions = el('div', 'hv-actions');
     const resume = button('hv-btn hv-btn-primary', 'Resume', () => leave());
     actions.append(resume, button('hv-btn', 'Photo mode', () => leave('photo')), button('hv-btn', 'Reset to road', () => leave('reset')));
+    if (document.fullscreenEnabled) {
+      actions.append(button('hv-btn hv-if-touch', 'Full screen', () => {
+        const full = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+        full?.catch(() => {});
+        leave();
+      }));
+    }
 
     card.append(grid, actions, el('p', 'hv-attrib', ATTRIBUTION));
     overlay.append(card);

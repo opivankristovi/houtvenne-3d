@@ -1,24 +1,28 @@
 // Loading helpers + queries on the baked village data (heights, surfaces, colliders)
 import * as THREE from 'three';
 export const BASE = import.meta.env.BASE_URL + 'data/';
-export const buf = async f => { const r = await fetch(BASE + f); if (!r.ok) throw new Error(f + ' ' + r.status); return r.arrayBuffer(); };
-export const json = async f => (await fetch(BASE + f)).json();
+export const MEM = { lite: false }; // set on phones: drop main-memory copies once the graphics chip has the data
+/** a dropped mobile connection must not leave holes in the village, so every download is retried */
+async function get(f, as, n = 6) { try { const r = await fetch(BASE + f); if (!r.ok) throw new Error(f + ' ' + r.status); return await r[as](); } catch (e) { if (!n) throw e; await new Promise(s => setTimeout(s, 700 * (7 - n))); return get(f, as, n - 1); } }
+export const buf = f => get(f, 'arrayBuffer'), json = f => get(f, 'json');
 export async function bitmap(f, flip = false) {
-  const r = await fetch(BASE + f); if (!r.ok) throw new Error(f);
-  return createImageBitmap(await r.blob(), { imageOrientation: flip ? 'flipY' : 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+  return createImageBitmap(await get(f, 'blob'), { imageOrientation: flip ? 'flipY' : 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
 }
 export function pixels(bm, x = 0, y = 0, w = bm.width, h = bm.height) {
   const c = new OffscreenCanvas(w, h), g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(bm, -x, -y); return g.getImageData(0, 0, w, h).data;
 }
 export function tex(bm, srgb, aniso = 8, mip = true) {
   const t = new THREE.Texture(bm); t.flipY = false; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.generateMipmaps = mip;
-  t.minFilter = mip ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter; t.anisotropy = aniso; t.needsUpdate = true; return t;
+  t.minFilter = mip ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter; t.anisotropy = aniso; t.needsUpdate = true; if (MEM.lite) t.onUpdate = () => { bm.close(); t.onUpdate = null; }; return t;
 }
-export async function arrayTex(file, srgb, aniso = 8) {
-  const bm = await bitmap(file), S = bm.width, n = bm.height / S, d = new Uint8Array(S * S * 4 * n);
-  for (let i = 0; i < n; i++) d.set(pixels(bm, 0, i * S, S, S), i * S * S * 4);
+/** lite: half resolution and no copy kept in main memory, for phones */
+export async function arrayTex(file, srgb, aniso = 8, lite = false) {
+  const bm = await bitmap(file), W = bm.width, S = lite ? W / 2 : W, n = bm.height / W, d = new Uint8Array(S * S * 4 * n);
+  if (lite) { const c = new OffscreenCanvas(S, S), g = c.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; for (let i = 0; i < n; i++) { g.clearRect(0, 0, S, S); g.drawImage(bm, 0, i * W, W, W, 0, 0, S, S); d.set(g.getImageData(0, 0, S, S).data, i * S * S * 4); } }
+  else for (let i = 0; i < n; i++) d.set(pixels(bm, 0, i * S, S, S), i * S * S * 4);
+  bm.close();
   const t = new THREE.DataArrayTexture(d, S, S, n); t.format = THREE.RGBAFormat; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = aniso; t.needsUpdate = true;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = aniso; t.needsUpdate = true; if (lite) t.onUpdate = () => { t.image.data = null; t.onUpdate = null; };
   return t;
 }
 const SURF = ['ground', 'grass', 'gravel', 'paving', 'cycle', 'road', 'road'];
@@ -28,7 +32,7 @@ export class Village {
     const u = new Uint16Array(await buf('height.bin')); this.h = new Float32Array(u.length); for (let i = 0; i < u.length; i++) this.h[i] = u[i] / 1000;
     this.heightTex = new THREE.DataTexture(this.h, gw, gh, THREE.RedFormat, THREE.FloatType); this.heightTex.needsUpdate = true;
     progress(.08, 'Terrain');
-    const sb = await bitmap('surf.png'); this.sw = sb.width; this.sh = sb.height; this.surf = pixels(sb);
+    const sb = await bitmap('surf.png'); this.sw = sb.width; this.sh = sb.height; this.surf = pixels(sb); sb.close();
     const c = new Float32Array(await buf('colliders.bin')); this.col = c; this.grid = new Map();
     for (let i = 0; i < c.length; i += 4) this._ins(c[i], c[i + 1], c[i + 2], c[i + 3], i);
     this.trees = new Float32Array(await buf('trees.bin')); this.shrubs = new Float32Array(await buf('shrubs.bin'));

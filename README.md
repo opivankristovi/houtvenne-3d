@@ -2,12 +2,14 @@
 
 A bicycle ride through a 3D replica of Houtvenne (Hulshout, Belgium): 2.35 x 4.2 km, built from open geodata.
 
-**Play online:** https://opivankristovi.github.io/houtvenne-3d/ (desktop browser with a graphics card; loads map data while you ride)
+**Play online:** https://opivankristovi.github.io/houtvenne-3d/ (computer, tablet or recent phone; loads map data while you ride)
 
 **Run it yourself:** double-click `start.bat` (needs Node.js), or run `npm run dev` in `web`.
 
 ## Controls
 W/S pedal and brake, A/D steer, Shift sprint, Space bell, C camera, M map (click to jump there), T one hour later, L lights, R back to the road, H photo mode, Esc pause. A gamepad should also work, but has not been tested with real hardware.
+
+**Touch screens:** slide the left thumb to steer; hold Pedal with the right thumb and slide up to Sprint or left to Brake. Drag the view to look around, pinch to zoom, tap the minimap for the map; bell, camera, lights and pause are at the top right. Phones start at low graphics quality, which you can raise in the pause menu.
 
 `?q=low|medium|high|ultra` in the address picks the graphics quality, `?t=21.5` the time of day.
 
