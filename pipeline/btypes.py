@@ -13,6 +13,8 @@ NEWRED=dict(fac=BRICK_R,mod=1,frame=DK,tall=1,typ='apt'); NEWWHITE=dict(fac=WHIT
 # (the south wing of 4118645 got its pitched roof after the scan: taken from the aerial photo)
 # roof = ('flat',h) | ('s'|'t', (pos,height), ... ) profile across that axis | ('hip', t-profile, s-profile); 'rest' = flat height of what is left
 SCH=((-81.41,-96.56),(-.7177,-.6964)); HALL=((-102.16,-79.85),(.7468,.6651)); CORNER=((11.46,-26.58),(-.8700,-.4930)); ORANGE=(14.39,-103.27)
+CLUB=((208.01,228.44),(.2646,-.9644)); STEKKE=((-678.42,262.98),(.9999,-.0169)); PAL=((-1524.11,2173.04),(-.8353,.5498)); STROOI=((-1190.69,-627.45),(-.9261,-.3774)); KOUW=((-382.99,1271.89),(-.9743,-.2251)); KOUW2=((-382.36,1251.69),(-.9525,-.3045))
+ORANGE_T=(TILE,(.27,.105,.060)); BROWN_T=(TILE,(.17,.082,.052)); DARK_T=(TILE,(.060,.060,.062)); SLATES=(SLATE,(.085,.088,.095)); DARK_M=(METAL,(.105,.112,.122)); GREY_M=(METAL,(.25,.25,.24)); RED_M=(METAL,(.27,.072,.060)); PINK_M=(METAL,(.27,.20,.18))
 # keyed by the building's own id in the Flemish register (OIDN)
 OV={
  # primary school: street wing = two storeys, then one storey with a steep roof, then a flat-roofed part. s,t in metres along/behind the street front
@@ -33,8 +35,31 @@ OV={
  4118681:RED, 4118673:dict(typ='shop',fac=BRICK_R,frame=WH,mod=0,shut=1,fascia=(.25,.03,.03)), 7434210:dict(secs=[(((-6.65,52.40),(-.9998,-.0175)),(-3,9.45,-3,30),('s',(0,6.2),(4.8,9.9),(9.45,6.2)))],rest=3.2,fac=MULTI[0],tint=MULTI[1],frame=DK,mod=1,typ='apt'), 4118671:dict(fac=BRICK_B,frame=WH,mod=0),
  6012980:dict(fac=PLASTER,frame=DK),6013129:BROWN,4118645:dict(fac=BRICK_B,frame=WH,mod=0,typ='apt',secs=[((ORANGE,(.6992,.7149)),(0,40,-5,30),('t',(0,4.5),(4,6.9),(9.7,3.2))),((ORANGE,(.5774,.8164)),(-40,3,-5,30),('t',(0,4.5),(4,6.9),(9.7,3.2)))]),4118780:BROWN,4118684:BROWN,
  6653060:dict(typ='shop',fac=BRICK_D,frame=DK,mod=1,flat=3.2,fascia=(.05,.05,.05)), 4118660:dict(typ='shop',fac=PLASTER,tint=(.88,.87,.84),frame=WH,mod=0,shut=1,awning=(.10,.10,.10),fascia=(.75,.74,.70)),
+ # football club: canteen between two lower wings, flat strip along the artificial pitch (the rest is in landmarks.py)
+ 6199685:dict(typ='civic',fac=BRICK_B,tint=(.62,.50,.43),frame=WH,mod=0,face=(.9644,.2646),plain=1,roof=(TILE,(.115,.108,.102)),rest=3.0,
+    secs=[(CLUB,(-1,34.5,3.5,15),('t',(3.5,3.15),(8.9,4.4),(14.3,3.0)),dict(front=1)),(CLUB,(34.5,54.5,3.5,15),('t',(3.5,3.5),(8.9,4.95),(14.3,3.4)),dict(front=1)),(CLUB,(54.5,62,3.5,15),('t',(3.5,3.2),(8.9,4.45),(14.3,3.0)))]),
+ # farms
+ 4117556:dict(typ='barn',fac=BRICK_R,tint=(.62,.55,.50),frame=WH,mod=0,plain=1,roof=PINK_M,rest=2.6,secs=[(STEKKE,(-1,6.2,-1,22),('s',(0,4.1),(6.2,5.1)),dict(roof=(METAL,(.42,.43,.43)))),(STEKKE,(6.2,55.35,-1,22),('t',(0,5.0),(10.6,7.6),(21.1,5.0))),
+    (STEKKE,(55.35,88,7.1,16.2),('t',(7.2,2.75),(11.65,5.6),(16.1,2.75)),dict(typ='house',fac=BRICK_B,tint=(.66,.54,.46),roof=DARK_T,blank=(1,0)))]),
+ 4118829:dict(fac=BRICK_B,tint=(.64,.52,.46),frame=WH,mod=0,shut=1,roof=DARK_T,plain=1),
+ 4117832:dict(fac=BRICK_R,tint=(.66,.52,.45),frame=WH,mod=0,roof=ORANGE_T,plain=1,secs=[(KOUW,(32.4,49,-1,10.15),('t',(0,4.7),(5,8.3),(10.1,4.7)),dict(typ='barn')),(KOUW,(41.2,49,10.15,25),('s',(41.6,2.6),(44.4,4.4),(47.3,2.6)),dict(typ='barn',blank=(-.974,-.225)))]),
+ 4117833:dict(fac=BRICK_R,tint=(.72,.56,.48),frame=WH,mod=0,roof=SLATES,plain=1,secs=[(KOUW2,(28.4,41,-1,10.5),('hip',((0,6.6),(4.9,9.9),(9.7,6.6)),((28.4,6.6),(33,9.9),(39.7,6.6)))),(KOUW2,(11.2,28.4,-1,10.5),('t',(0,4.9),(4.6,8.0),(9.3,4.9)))]),
+ 5602707:dict(typ='barn',fac=METAL,tint=(.52,.56,.62),mod=0,plain=1,roof=DARK_M,secs=[(((-630.65,-805.07),(.630,.777)),(-1.5,17.5,-12.6,1.2),('t',(-12.1,4.0),(-5.5,7.4),(1.2,4.0)))]),
+ 5602954:dict(typ='house',fac=BRICK_R,tint=(.60,.44,.36),frame=WH,mod=0,plain=1,roof=ORANGE_T,face=(.82,-.57)),
+ 5602933:dict(typ='shop',fac=PLASTER,tint=(.86,.86,.84),frame=WH,mod=0,plain=1,roof=DARK_M,face=(.82,-.57),fascia=(.80,.80,.78)),
+ 4118842:dict(typ='barn',fac=CONCRETE,roof=DARK_M), 6545979:dict(typ='barn',fac=METAL,tint=(.45,.47,.48),roof=GREY_M), 4118841:dict(fac=PLASTER,tint=(.88,.88,.86),frame=DK,mod=1),
+ 6012022:dict(typ='barn',fac=METAL,tint=(.30,.32,.33),roof=DARK_M,solar=(.62,-.78),secs=[(((-796.50,-804.28),(.7791,.6269)),(-1,25,-1,15.2),('t',(0,4.0),(7.1,6.4),(14.2,4.0)))]), 4117907:dict(typ='barn',roof=GREY_M),6545983:dict(typ='barn',roof=ORANGE_T,fac=BRICK_R),
+ 6546679:dict(typ='barn',fac=CONCRETE,roof=DARK_M,solar=(-.27,-.96)),4118878:dict(typ='barn',fac=CONCRETE,roof=GREY_M),4118879:dict(typ='barn',fac=CONCRETE,roof=DARK_M,solar=(.96,-.28)),5602910:dict(typ='barn',fac=BRICK_R,roof=(METAL,(.20,.125,.10))),
+ 2781766:dict(typ='house',fac=BRICK_B,tint=(.70,.58,.48),frame=WH,mod=0,plain=1,roof=ORANGE_T,rest=2.9,secs=[(STROOI,(19.5,37.2,-1,21),('t',(2.2,2.7),(13.5,7.2),(20.2,4.7)),dict(typ='barn',fac=METAL,tint=(.46,.44,.46),roof=RED_M)),(STROOI,(37.2,45,-1,21),('s',(37.2,3.8),(44,2.8)),dict(typ='barn',fac=METAL,tint=(.46,.44,.46),roof=RED_M)),
+    (STROOI,(-1,19.5,5,17),('t',(5.5,2.7),(12.4,6.4),(16.8,3.8)))]), 765776:dict(roof=DARK_M),
+ 4117673:dict(typ='house',fac=BRICK_B,tint=(.74,.60,.48),frame=WH,mod=0,shut=1,plain=1,roof=BROWN_T,doorc=(.20,.03,.035)),
+ 6408034:dict(typ='house',fac=BRICK_R,tint=(.52,.45,.41),frame=(.30,.022,.045),mod=0,plain=1,roof=BROWN_T,rest=3.05,secs=[(PAL,(-1,20.95,9.2,20.5),('t',(9.2,3.9),(14.6,9.2),(20.5,3.7)),dict(typ='barn',blank=(.8353,-.5498))),(PAL,(-1,20.95,-1,9.2),('flat',3.35)),(PAL,(20.95,27,-1,24.5),('flat',3.6))]),
+ 3636087:dict(typ='barn',fac=BRICK_R,tint=(.52,.45,.41),roof=BROWN_T), 3636112:dict(fac=BRICK_R,tint=(.52,.45,.41),frame=WH,mod=0,plain=1,roof=ORANGE_T),
+ 4117603:dict(typ='house',fac=BRICK_R,tint=(.60,.50,.45),frame=WH,mod=0,roof=ORANGE_T,solar=(-.5,-.87)), 2251875:dict(typ='house',fac=BRICK_R,tint=(.52,.45,.41),frame=WH,mod=0,shut=0,plain=1,roof=ORANGE_T),
  2251641:dict(typ='chapel',fac=PLASTER,tint=(.93,.92,.89),frame=(.12,.12,.12),mod=0,face=(.93,.36),slate=1),
 }
+# hedges and trees read from the old height scan that would stand in a gateway, a new building or in front of a landmark: (x, z, radius)
+CLEAR=[(238.5,-141,6),(238,-150,5),(236.5,-159,5),(210,-243,8),(215,-238,8),(-41,-381.5,5),(-1527,-2157,8),(-1522,-2152,6)]
 SHOP={'pub','restaurant','fast_food','cafe','pharmacy','doctors','bank'}
 def classify(F):
     """F: list of (polygon, main?, oidn, kind) -> {oidn: type}"""

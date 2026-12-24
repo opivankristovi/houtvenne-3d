@@ -63,6 +63,8 @@ T_,S_=inb(T_),inb(S_);
 q=rng.uniform((X0-1100,Y0-1100),(X1+1100,Y1+1100),(90000,2)); ds=np.maximum(np.maximum(X0-q[:,0],q[:,0]-X1),np.maximum(Y0-q[:,1],q[:,1]-Y1)); nz_=nd.gaussian_filter(rng.random((120,120)),2.2); nz_=(nz_-nz_.mean())/nz_.std(); v_=nd.map_coordinates(nz_,((q[:,1]-Y0+1200)/60,(q[:,0]-X0+1200)/60),order=1,mode='wrap')
 hr=(np.abs((q[:,0]*.83+q[:,1]*.55)%310-155)<4)|(np.abs((q[:,1]*.83-q[:,0]*.55)%270-135)<4)
 q=q[(ds>6)&((v_>.55)|(hr&(v_>-.9)))]; m_=len(q); kk=np.where(rng.random(m_)<.3,1,0); h_=rng.uniform(9,21,m_); T_=np.vstack([T_,np.c_[q[:,0]-CX,gy(q[:,0],q[:,1]),CY-q[:,1],h_,np.clip(h_*.24,2,5),kk].astype('<f4')]); print('horizon trees',m_)
+from btypes import CLEAR
+clr=lambda A:A[np.all([np.hypot(A[:,0]-x,A[:,2]-z)>r for x,z,r in CLEAR],0)]; T_,S_=clr(T_),clr(S_)
 print('shrubs',len(S_)); T_.tofile(OUT+'trees.bin'); S_.tofile(OUT+'shrubs.bin')
 # ---- roads
 segs=[(shape(f['geometry']),f['properties']) for f in grb('Wegsegment')]; road=unary_union([f.buffer(.01) for f,k,_ in faces if k=='road']); rp=[p for p in polys(road)]; rt=STRtree(rp)
