@@ -737,6 +737,28 @@ export class BikeModel {
     this.mat.head.depthWrite = !on;
   }
 
+  /** frame paint and jacket; the jacket colour sits in the vertices, so those are looked up once */
+  setColours(paint, jacket) {
+    this.mat.paint.color.set(paint);
+    if (!this._cloth) {
+      const from = [C.jacket, C.jacketDark].map((c) => new THREE.Color(c).toArray());
+      this._cloth = [];
+      this.group.traverse((o) => {
+        const a = o.geometry?.attributes.color;
+        if (!a) return;
+        const hits = from.map(() => []);
+        for (let i = 0; i < a.count; i++) from.forEach((f, k) => { if (Math.abs(a.getX(i) - f[0]) + Math.abs(a.getY(i) - f[1]) + Math.abs(a.getZ(i) - f[2]) < 0.004) hits[k].push(i); });
+        if (hits[0].length || hits[1].length) this._cloth.push({ a, hits });
+      });
+    }
+    const main = new THREE.Color(jacket);
+    const tones = [main, main.clone().multiplyScalar(0.42)];
+    for (const { a, hits } of this._cloth) {
+      hits.forEach((list, k) => { for (const i of list) a.setXYZ(i, tones[k].r, tones[k].g, tones[k].b); });
+      a.needsUpdate = true;
+    }
+  }
+
   setLights(on) {
     this.mat.frontLamp.emissiveIntensity = on ? 2.5 : 0;
     this.mat.rearLamp.emissiveIntensity = on ? 2.2 : 0;

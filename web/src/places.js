@@ -1,0 +1,82 @@
+// Texts for everything one can find or earn. Facts come from OpenStreetMap, the heritage inventory and the map data itself.
+export const PLACES = {
+  "'t Bakkershuys": ['Bakery on the south side of the village.'],
+  'Cafe Bij Jeanne': ['The café across from the church. A good first stop, or a last one.'],
+  'Van Dyck Marcel Belgium NV': ['One of the larger businesses along the Provinciebaan.'],
+  'De Fritschuur': ['Chips next to the football club. Best visited around supper time.'],
+  'Apotheek Pelgrims': ['The pharmacy in the Vennekensstraat, with its dark brick bands.'],
+  'Artsenpraktijk Houtvenne': ['The village doctors, a few doors past the pharmacy.'],
+  'Beenhouwerij Driesen-Claes': ['The butcher, just north of the church.'],
+  'Prince Shop': ['A shop right beside the church.'],
+  'Kosi Keukens': ['Kitchen showroom at the western end of the Provinciebaan.'],
+  'Sam Lambrechts': ['A business halfway between the village and the Provinciebaan.'],
+  "Ci'sera": ['The easternmost shop of the Provinciebaan on this map.'],
+  Tuinrama: ['Garden centre on the Provinciebaan.'],
+  'Café De Snelle Vlucht Duivenlokaal bij Fons en Hortensia': ['The pigeon fanciers’ café. “De Snelle Vlucht” means “the fast flight”.', 'De Snelle Vlucht'],
+  'Het Bressehuis': ['On the Provinciebaan, near the crossing.'],
+  'Tennisclub Lybo': ['Two courts and a canteen, a minute from the church.'],
+  Pallieterhoeve: ['Farm restaurant in the far north-west, at the edge of the woods.'],
+  'Sint-Annakapel': ['Roadside chapel on the Provinciebaan, a protected monument.'],
+  Strokapel: ['Chapel among the fields south-east of the village, a protected monument.'],
+  Speypdonckhoeve: ['Farm guest house north of the Provinciebaan.'],
+  'Sint-Adrianuskerk': ['The parish church. Its spire helps you find your way back from anywhere.'],
+  'Vrije Basisschool Houtvenne': ['The primary school, around the corner from where you start.'],
+  Vosdonkhoeve: ['Farm of 1630 that belonged to the abbey of Tongerlo.'],
+  'KFC Houtvenne': ['The football club: stand, canteen and two pitches.'],
+  'Bakkerij Georgette': ['A bakery a stone’s throw from the church.'],
+  'Galerie Arbor': ['An art gallery on the Provinciebaan.'],
+  pastorie: ['The priest’s house of 1776, a protected monument.', 'The old presbytery', 'The priest never lived far from the church.'],
+  horses: ['An oval worn into the grass by horses.', 'The horse track', 'South of the Provinciebaan, someone keeps riding the same oval.'],
+  river: ['The river Grote Nete turns here, in a protected landscape of wet meadows.', 'Bend in the Grote Nete', 'Keep going north until the river stops you.'],
+  summit: ['Almost 18 metres above the sea: the highest ground on this map.', 'The summit', 'Every village has a highest point. Watch your altitude, north of the Provinciebaan.'],
+  shrine: ['A small brick shrine by the road.', 'The wayside shrine', 'Far south-west, a cross on a small brick pillar.'],
+  benches: ['Two benches under the trees. Sit down for a moment.', 'The resting place', 'Halfway to the Provinciebaan there is a bench waiting.'],
+  court: ['Basketball and football on the same tarmac.', 'The playing court', 'Between the church and the football club, two sports share one floor.'],
+  forest: ['The Herenbossen, the woods along the Grote Nete.', 'Deep in the Herenbossen', 'In the north-west the trees close in.'],
+  barn: ['A farm building on the heritage list.', 'The monumental barn', 'South-west of the village, an old barn is on the heritage list.'],
+  pond: ['A quiet pond between the trees.', 'The hidden pond', 'West of the village there is still water, well away from the streets.'],
+};
+
+/** paint and jackets: `by` is the number of the achievement that unlocks them */
+export const PAINTS = [['green', 'Racing green', 0x0d4a32], ['red', 'Signal red', 0x9c1410, 16], ['sky', 'Sky blue', 0x3f86b8, 13], ['cream', 'Cream', 0xd9cfae, 10], ['black', 'Night black', 0x111214, 24], ['copper', 'Copper', 0xa8562a, 3], ['gold', 'Gold', 0xd19a2a, 19]];
+export const JACKETS = [['blue', 'Blue', 0x2a5f9e], ['amber', 'Amber', 0xd9881c, 2], ['brick', 'Brick red', 0x96301f, 6], ['moss', 'Moss green', 0x4d6b32, 22], ['white', 'White', 0xe4e2da, 11], ['violet', 'Violet', 0x5b3a86, 14]];
+export const RANKS = [[0, 'Visitor'], [4, 'Regular'], [10, 'Neighbour'], [18, 'Local'], [26, 'Houtvennenaar']];
+
+const km = v => (v < 1000 ? `${Math.floor(v)} m` : `${(Math.floor(v / 100) / 10).toFixed(1)} km`);
+/** number, title, what to do, progress (s = saved progress, n = totals) -> [have, need, format]. `quiet`: only named once unlocked */
+export const ACHIEVEMENTS = [
+  [1, 'Off you go', 'Ride 500 metres', s => [s.dist, 500, km]],
+  [2, 'Warmed up', 'Ride 5 km in total', s => [s.dist, 5000, km]],
+  [3, 'Sunday ride', 'Ride 20 km in total', s => [s.dist, 20000, km]],
+  [4, 'Marathon', 'Ride 42.2 km in total', s => [s.dist, 42200, km]],
+  [5, 'Looking around', 'Discover 5 places', s => [s.found.length, 5]],
+  [6, 'Knows the way', 'Discover 15 places', s => [s.found.length, 15]],
+  [7, 'Every corner', 'Discover every place', (s, n) => [s.found.length, n.places]],
+  [8, 'Off the map', 'Find 3 hidden places', (s, n) => [n.hidden(s), 3]],
+  [9, 'No secrets left', 'Find every hidden place', (s, n) => [n.hidden(s), n.secret]],
+  [10, 'Home you go', 'Send a lost pigeon home', s => [s.pigeons.length, 1]],
+  [11, 'Pigeon fancier', 'Send 12 pigeons home', s => [s.pigeons.length, 12]],
+  [12, 'Full loft', 'Send every pigeon home', (s, n) => [s.pigeons.length, n.pigeons]],
+  [13, 'Street by street', 'Ride 10 different streets', s => [s.streets.length, 10]],
+  [14, 'Postal round', 'Ride 30 different streets', s => [s.streets.length, 30]],
+  [15, 'Knows them all', 'Ride every named street', (s, n) => [s.streets.length, n.streets]],
+  [16, 'Against the clock', 'Finish a timed ride', s => [Object.keys(s.rides).length, 1]],
+  [17, 'Full programme', 'Finish every timed ride', (s, n) => [Object.keys(s.rides).length, n.rides]],
+  [18, 'Gold', 'Win gold on a timed ride', (s, n) => [n.gold(s), 1]],
+  [19, 'Golden season', 'Win gold on every timed ride', (s, n) => [n.gold(s), n.rides]],
+  [20, 'Legs of steel', 'Reach 40 km/h', s => [s.top, 40, v => `${Math.floor(v)} km/h`]],
+  [21, 'Rattled', 'Ride 2 km on paving stones', s => [s.paving, 2000, km]],
+  [22, 'Into the green', 'Ride 1 km across grass or bare ground', s => [s.green, 1000, km]],
+  [23, 'Smooth as silk', 'Ride 2 km without bumping into anything', s => [s.cleanBest, 2000, km]],
+  [24, 'Night rider', 'Ride 2 km in the dark', s => [s.night, 2000, km]],
+  [25, 'Early bird', 'Visit a bakery between 5 and 8 in the morning', s => [s.flags.early ? 1 : 0, 1]],
+  [26, 'Chips for supper', 'Visit De Fritschuur between 17 and 21 h', s => [s.flags.chips ? 1 : 0, 1]],
+  [27, 'Midnight bell', 'Ring your bell at the church around midnight', s => [s.flags.midnight ? 1 : 0, 1]],
+  [28, 'Holiday album', 'Use photo mode at 3 discovered places', s => [s.photos.length, 3]],
+  [29, 'Goal!', 'Ride into the net of a football goal', s => [s.flags.goal ? 1 : 0, 1], 'quiet'],
+  [30, 'Refreshing', 'End up in the water', s => [s.flags.splash ? 1 : 0, 1], 'quiet'],
+  [31, 'World’s end', 'Reach the edge of the map', s => [s.flags.edge ? 1 : 0, 1], 'quiet'],
+  [32, 'The other way round', 'Roll 30 metres backwards', s => [s.back, 30, km], 'quiet'],
+].map(([id, title, text, progress, quiet]) => ({ id, title, text, progress, quiet: !!quiet }));
+/** silver and gold limits in seconds; finishing is enough for bronze */
+export const MEDALS = { kerk: [190, 155], bakkers: [100, 80], provincie: [140, 105], kapellen: [360, 285], ronde: [790, 640] };

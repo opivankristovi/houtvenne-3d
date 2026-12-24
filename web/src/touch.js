@@ -74,5 +74,5 @@ export class TouchControls {
     b.addEventListener('touchend', e => { if (this.on && e.cancelable) e.preventDefault(); }, { passive: false }); // or the click that follows would land on the map that has just opened
     b.addEventListener('click', e => { if (this.on && e.detail === 0) this._go(code); }); // keyboard and screen readers
   }
-  _go(code) { if (code === 'KeyM' || code === 'Escape') this.release(); this.key(code); }
+  _go(code) { if (code === 'KeyM' || code === 'KeyJ' || code === 'Escape') this.release(); this.key(code); }
 }

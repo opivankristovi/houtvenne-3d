@@ -450,6 +450,30 @@ export class RideAudio {
     this._release(out, last);
   }
 
+  /** short rising notes for a find (2), an achievement (4) or a countdown tick (1) */
+  chime(notes = 2, base = 660) {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const out = this._gain(0.16, this.master);
+    const t = this.ctx.currentTime + 0.02;
+    let last;
+    for (let i = 0; i < notes; i++) {
+      const f = base * [1, 1.5, 2, 2.5][i];
+      last = this._note(out, t + i * 0.11, i === notes - 1 ? 0.7 : 0.22, f, f, 0.5, 0.008);
+      this._note(out, t + i * 0.11, 0.18, f * 2.01, f * 2.01, 0.16, 0.004);
+    }
+    this._release(out, last);
+  }
+
+  /** a pigeon somewhere near; level 0..1 */
+  coo(level, pan) {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const out = this._voice(pan);
+    const t = this.ctx.currentTime + 0.02;
+    let last;
+    for (const [at, dur, f] of [[0, 0.24, 330], [0.34, 0.5, 390], [0.95, 0.42, 340]]) last = this._note(out, t + at, dur, f, f * 0.9, 0.16 * level, 0.05);
+    this._release(out, last);
+  }
+
   churchBell(n = 1) {
     const ctx = this.ctx;
     if (!ctx || ctx.state !== 'running') return;

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { CSM } from 'three/addons/csm/CSM.js';
-import { Village, BASE, MEM } from './data.js';
+import { Village, BASE, MEM, json } from './data.js';
 import { World, U } from './world.js';
 import { Vegetation } from './veg.js';
 import { BikeModel } from './bike.js';
@@ -11,6 +11,8 @@ import { RideAudio } from './audio.js';
 import { Post } from './post.js';
 import { Life } from './life.js';
 import { TouchControls, COARSE } from './touch.js';
+import { Goals } from './goals.js';
+import { Logbook } from './logbook.js';
 
 const Q = {
   low: { px: .8, cas: 2, sm: 1024, far: 110, grass: 12000, grassR: 16, tree0: 28, tree1: 90, shrub: 90, detailDist: 90, tileDist: 260, env: .12, msaa: 0, ao: 0, car: 18 },
@@ -20,7 +22,7 @@ const Q = {
 };
 const canvas = document.getElementById('gl'); let bike, rider, rig, world, veg, input, started = false, time = 16.5;
 const audio = new RideAudio();
-const hud = new Hud(document.getElementById('hud'), { onStart() { started = true; input.enabled = true; audio.start().then(() => audio.setVolume(hud.settings.volume)); rig.mode = 0; rig.snap(rider); canvas.focus(); }, onAction: action });
+const hud = new Hud(document.getElementById('hud'), { onStart() { started = true; input.enabled = true; audio.start().then(() => audio.setVolume(hud.settings.volume)); rig.mode = 0; rig.snap(rider); canvas.focus(); book.hello(); }, onAction: action });
 const params = new URLSearchParams(location.search), quality = params.get('q') || hud.settings.quality || 'high', q = Q[quality] || Q.high; q.lite = COARSE && quality !== 'ultra' && quality !== 'high' || quality === 'low'; MEM.lite = q.lite; if (COARSE) q.grass *= .6; time = +(params.get('t') || hud.settings.time || 16.5);
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.info.autoReset = false;
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 1, .15, 12000); const post = new Post(renderer, q); let life;
@@ -41,43 +43,44 @@ let scale = 1, slow = 0; // render resolution drops automatically when the frame
 function adapt(raw) { if (document.hidden || manual || raw > .4) { slow = 0; return; } slow = raw > (COARSE ? 1 / 27 : 1 / 40) ? slow + raw : Math.max(0, slow - raw * 2); if (slow > 2.5 && scale > .62) { scale *= .87; slow = -2; resize(); } }
 function resize() { const w = innerWidth, h = innerHeight; renderer.setPixelRatio((COARSE ? Math.min(devicePixelRatio, 1.1 + q.px * .5) : q.px > 1 ? Math.min(Math.max(devicePixelRatio, 1), q.px) : q.px) * scale); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); csm.updateFrustums(); post.setSize(canvas.width, canvas.height); }
 addEventListener('resize', resize);
-function toRoad() { const r = village.nearestRoad(rider.p.x, rider.p.z); rider.place(r.x, r.z, r.yaw); rig.snap(rider); }
+function toRoad() { goals?.moved(); const r = village.nearestRoad(rider.p.x, rider.p.z); rider.place(r.x, r.z, r.yaw); rig.snap(rider); }
 function action(n, v) {
   if (n === 'setting') { if (v.key === 'time') { time = +v.value; lighting(true); } if (v.key === 'clouds') { clouds = +v.value; lighting(true); } if (v.key === 'volume') audio.setVolume(+v.value); if (v.key === 'sensitivity') input.sens = +v.value; if (v.key === 'invertY') input.inv = v.value; if (v.key === 'quality') { hud.toast('Reloading at ' + v.value + ' quality'); setTimeout(() => { const u = new URL(location); u.searchParams.delete('q'); location.href = u; }, 700); } }
-  if (n === 'teleport') { const r = village.nearestRoad(v.x, v.z); rider.place(r.x, r.z, Math.atan2(-(v.x - r.x), -(v.z - r.z)) + 1.2); rig.snap(rider); hud.toast(v.name || 'Here we are'); }
-  if (n === 'reset') toRoad(); if (n === 'photo') { photo = true; hud.photoMode(true); if (touch.on) hud.toast('Drag to look, pinch to zoom, tap to go back', 3000); } if (n === 'resume') canvas.focus();
+  if (n === 'teleport') { const r = village.nearestRoad(v.x, v.z); rider.place(r.x, r.z, Math.atan2(-(v.x - r.x), -(v.z - r.z)) + 1.2); rig.snap(rider); goals.jumped(); hud.toast(v.name || 'Here we are'); }
+  if (n === 'reset') toRoad(); if (n === 'logbook') book.toggle(true); if (n === 'photo') { photo = true; goals.photo(rider.p); hud.photoMode(true); if (touch.on) hud.toast('Drag to look, pinch to zoom, tap to go back', 3000); } if (n === 'resume') canvas.focus();
 }
-let photo = false, lights = false; const touch = new TouchControls(hud, c => { if (input?.enabled) key(c); });
+let photo = false, lights = false, goals, book; const touch = new TouchControls(hud, c => { if (input?.enabled) key(c); });
 canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); hud.toast('The graphics were interrupted. Reload the page if the game does not come back.', 60000); }); canvas.addEventListener('webglcontextrestored', () => location.reload()); // uploaded data is no longer in main memory
 // phones suspend sound after a call or a locked screen; the next touch brings it back
 addEventListener('pointerup', () => { if (started && audio.ctx && audio.ctx.state !== 'running') audio.ctx.resume().catch(() => {}); }, true);
 function key(c) {
   if (c === 'Tap') { if (photo) { photo = false; hud.photoMode(false); } return; }
-  if (c === 'Escape') { if (photo) { photo = false; hud.photoMode(false); } else hud.mapOpen ? hud.toggleMap() : hud.togglePause(); } if (c === 'KeyM') hud.toggleMap(); if (hud.paused || hud.mapOpen) { input.k.clear(); return; }
-  if (c === 'KeyC') { rig.mode = (rig.mode + 1) % 4; bike.setFirstPerson(rig.mode === 2); input.yaw = input.pitch = 0; rig.snap(rider); hud.toast(MODES[rig.mode], 1200); } if (c === 'Space') audio.bell(); if (c === 'KeyT') { time = (time + 1) % 24; lighting(true); } if (c === 'KeyH') { photo = !photo; hud.photoMode(photo); } if (c === 'KeyR') toRoad(); if (c === 'KeyL') { lights = !lights; bike.setLights(lights); }
+  if (c === 'Escape') { if (photo) { photo = false; hud.photoMode(false); } else if (book?.open) { book.toggle(false); canvas.focus(); } else hud.mapOpen ? hud.toggleMap() : hud.togglePause(); } if (c === 'KeyM' && !photo) hud.toggleMap(); if (c === 'KeyJ' && started && !photo) book.toggle(); if (hud.halted) { input.k.clear(); return; }
+  if (c === 'KeyC') { rig.mode = (rig.mode + 1) % 4; bike.setFirstPerson(rig.mode === 2); input.yaw = input.pitch = 0; rig.snap(rider); hud.toast(MODES[rig.mode], 1200); } if (c === 'Space') { audio.bell(); goals.bell(rider.p, time); } if (c === 'KeyT') { time = (time + 1) % 24; lighting(true); } if (c === 'KeyH') { photo = !photo; if (photo) goals.photo(rider.p); hud.photoMode(photo); } if (c === 'KeyR') toRoad(); if (c === 'KeyL') { lights = !lights; bike.setLights(lights); }
 }
 const village = new Village(); let last = 0, acc = 0, fps = 60, street = null, sT = 0, manual = false;
 async function boot() {
   resize(); hud.setProgress(.02, 'Village data'); await village.load((f, l) => hud.setProgress(f, l)); const [sx, sz] = village.meta.spawn, rd = village.nearestRoad(sx, sz);
   world = new World(scene, village, csm, q); await world.load((f, l) => hud.setProgress(f, l), rd); hud.setProgress(.84, 'Trees and hedges'); veg = new Vegetation(scene, village, csm, renderer, q); await veg.load(world); life = new Life(scene, village, csm, q); await life.load(world);
   bike = new BikeModel(); bike.group.traverse(o => { if (o.material) for (const m of [].concat(o.material)) if (!m.userData.csm && (m.isMeshStandardMaterial)) { m.userData.csm = 1; csm.setupMaterial(m); } }); scene.add(bike.group); rider = new Rider(village, bike); let yaw = rd.yaw; if (Math.hypot(rd.x - Math.sin(yaw) * 20 - 5, rd.z - Math.cos(yaw) * 20) > Math.hypot(rd.x + Math.sin(yaw) * 20 - 5, rd.z + Math.cos(yaw) * 20)) yaw += Math.PI; rider.place(rd.x, rd.z, yaw);
-  input = new Input(canvas, key); input.touch = touch.state; input.sens = hud.settings.sensitivity || 1; input.inv = !!hud.settings.invertY; clouds = hud.settings.clouds ?? .4; rig = new CameraRig(camera, village); rig.snap(rider);
-  hud.setWorld({ bounds: village.meta.bounds, minimapUrl: BASE + 'minimap.webp', places: village.meta.places }); lighting(true); rig.update(.016, rider, input); world.update(rider.p.x, rider.p.z, true); veg.update(camera, rider.p, true); hud.setProgress(.94, 'Preparing shaders'); life.update(rider.p, true); renderer.setRenderTarget(post.scene); await renderer.compileAsync(scene, camera); renderer.setRenderTarget(null); hud.setProgress(1, 'Ready'); hud.ready(); last = performance.now(); renderer.setAnimationLoop(frame);
+  input = new Input(canvas, key); input.touch = touch.state; input.sens = hud.settings.sensitivity || 1; input.inv = !!hud.settings.invertY; goals = new Goals(scene, village, csm, await json('goals.json'), bike, (e, d) => book.event(e, d)); book = hud.book = new Logbook(hud, goals, { audio, touch, rider, key: c => key(c), start(id) { goals.start(id, rider); rig.mode === 2 || (input.yaw = input.pitch = 0); rig.snap(rider); canvas.focus(); } }); clouds = hud.settings.clouds ?? .4; rig = new CameraRig(camera, village); rig.snap(rider);
+  hud.setWorld({ bounds: village.meta.bounds, minimapUrl: BASE + 'minimap.webp', places: book.pins() }); hud.overlay = (g, s) => goals.overlay(g, s); lighting(true); rig.update(.016, rider, input); world.update(rider.p.x, rider.p.z, true); veg.update(camera, rider.p, true); hud.setProgress(.94, 'Preparing shaders'); life.update(rider.p, true); renderer.setRenderTarget(post.scene); await renderer.compileAsync(scene, camera); renderer.setRenderTarget(null); hud.setProgress(1, 'Ready'); hud.ready(); last = performance.now(); renderer.setAnimationLoop(frame);
 }
 function sim(dt) {
-  const i = input.read(dt), halt = hud.paused || hud.mapOpen; if (!halt) { acc = Math.min(acc + dt, .1); while (acc >= 1 / 120) { rider.step(1 / 120, i); acc -= 1 / 120; } if (rider.wet) { hud.toast('Splash! Back on dry land'); const s = rider.safe; rider.place(s[0], s[1], s[2] + Math.PI); rig.snap(rider); } if (rider.edge && !sim.e) { hud.toast('End of the mapped area'); sim.e = 1; } else if (!rider.edge) sim.e = 0; }
+  const i = input.read(dt), halt = hud.halted; if (!halt && goals.holding) goals.hold(dt); else if (!halt) { acc = Math.min(acc + dt, .1); while (acc >= 1 / 120) { rider.step(1 / 120, i); acc -= 1 / 120; } if (started) goals.update(dt, rider, time, street); if (rider.wet) { goals.splash(); goals.moved(); hud.toast('Splash! Back on dry land'); const s = rider.safe; rider.place(s[0], s[1], s[2] + Math.PI); rig.snap(rider); } if (rider.edge && !sim.e) { hud.toast('End of the mapped area'); sim.e = 1; } else if (!rider.edge) sim.e = 0; }
   U.uTime.value += dt; if (!manual) rig.update(dt, rider, input); if (!started && !manual) input.yaw += dt * .05;
 }
 function draw(now, dt) {
   world.update(camera.position.x, camera.position.z); veg.update(camera, rider.p); sky.position.copy(camera.position); sky.material.uniforms.time.value = U.uTime.value; csm.update(); life.update(camera.position); if (U.uNight.value > .02) { post.setLamps(life.lampPos, camera.position); const y = rider.yaw, on = lights || U.uNight.value > .3; post.head.value.set(rider.p.x - Math.sin(y) * .7, rider.p.y + .95, rider.p.z - Math.cos(y) * .7, on ? 34 : 0); post.headDir.value.set(-Math.sin(y), -.13, -Math.cos(y)).normalize(); } renderer.info.reset(); post.render(scene, camera);
   if ((sT -= dt) < 0) { sT = .3; const s = village.street(rider.p.x, rider.p.z); street = s?.s.n || null; }
+  goals.draw(dt, camera.position); book.update();
   hud.update(dt, { x: rider.p.x, z: rider.p.z, yaw: rider.yaw, speedKmh: Math.abs(rider.speed) * 3.6, distanceM: rider.dist, altitudeM: rider.p.y, street, surface: rider.surface, timeOfDay: time, fps, quality });
   if (started) { const dx = -rider.p.x, dz = -rider.p.z, d = Math.hypot(dx, dz), a = Math.atan2(-dx, -dz) - rider.yaw; audio.update(dt, { speed: Math.abs(rider.speed), pedaling: rider.pedaling, surface: { road: 'asphalt', cycle: 'asphalt', paving: 'paving', gravel: 'gravel', grass: 'grass', ground: 'dirt' }[rider.surface], forest: village.forest(rider.p.x, rider.p.z), water: 0, night: U.uNight.value, churchDist: d, churchPan: -Math.sin(a), braking: rider.braking }); }
 }
 function frame(now) { const raw = (now - last) / 1000; last = now; const dt = Math.min(raw, .1); if (raw > 0) fps += (1 / raw - fps) * .05; if (frozen) return; if (started) adapt(raw); sim(dt); draw(now, dt); }
 let frozen = false;
 // developer hooks used for automated checks and screenshots
-window.__H = { THREE, renderer, scene, camera, village, U, csm, get rider() { return rider; }, get rig() { return rig; }, get world() { return world; }, get veg() { return veg; }, get life() { return life; }, post, get input() { return input; }, hud, touch,
+window.__H = { THREE, renderer, scene, camera, village, U, csm, get rider() { return rider; }, get rig() { return rig; }, get world() { return world; }, get veg() { return veg; }, get life() { return life; }, post, get input() { return input; }, get goals() { return goals; }, get book() { return book; }, hud, touch, key,
   view(x, y, z, tx, ty, tz, fov = 60) { manual = true; camera.position.set(x, y, z); camera.up.set(0, 1, 0); camera.fov = fov; camera.near = .15; camera.lookAt(tx, ty, tz); camera.updateProjectionMatrix(); world.update(x, z, true); veg.update(camera, rider.p, true); life.update(camera.position, true); }, free() { manual = false; }, time(t) { time = t; lighting(true); }, clouds(c) { clouds = c; lighting(true); },
-  freeze(b) { frozen = b; }, advance(sec, keys = []) { input.enabled = true; for (const k of keys) input.k.add(k); for (let t = 0; t < sec; t += 1 / 60) sim(1 / 60); for (const k of keys) input.k.delete(k); draw(0, 1 / 60); return { x: rider.p.x, z: rider.p.z, yaw: rider.yaw, kmh: rider.speed * 3.6, surf: rider.surface }; }, stats() { return { ...renderer.info.render, geo: renderer.info.memory.geometries, tex: renderer.info.memory.textures, scale, w: canvas.width, fps: Math.round(fps) }; } };
+  freeze(b) { frozen = b; }, advance(sec, keys = [], each) { input.enabled = true; for (const k of keys) input.k.add(k); for (let t = 0; t < sec; t += 1 / 60) { each?.(); sim(1 / 60); } for (const k of keys) input.k.delete(k); draw(0, 1 / 60); return { x: rider.p.x, z: rider.p.z, yaw: rider.yaw, kmh: rider.speed * 3.6, surf: rider.surface }; }, stats() { return { ...renderer.info.render, geo: renderer.info.memory.geometries, tex: renderer.info.memory.textures, scale, w: canvas.width, fps: Math.round(fps) }; } };
 boot().catch(e => { console.error(e); hud.setProgress(0, 'Could not load: ' + e.message); });

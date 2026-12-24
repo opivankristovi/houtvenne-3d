@@ -15,6 +15,7 @@ const CONTROLS = [
   [['C'], 'Camera'],
   [['Mouse drag'], 'Look around'],
   [['M'], 'Map'],
+  [['J'], 'Logbook: goals and rides'],
   [['T'], 'Time of day +1 h'],
   [['L'], 'Lights'],
   [['H'], 'Hide HUD'],
@@ -29,6 +30,7 @@ const TOUCH_CONTROLS = [
   ['Drag the view', 'Look around'],
   ['Pinch', 'Zoom'],
   ['Tap the minimap', 'Open the map'],
+  ['Tap the book', 'Goals and timed rides'],
 ];
 const MINI_SIZE = 190;
 const MINI_RANGE = 140; // metres from centre to rim
@@ -130,6 +132,8 @@ export class Hud {
 
   get paused() { return this._paused; }
   get mapOpen() { return this._mapOpen; }
+  /** nothing moves while a full screen panel is open; `book` is the logbook, once loaded */
+  get halted() { return this._paused || this._mapOpen || !!this.book?.open; }
 
   // ---------------------------------------------------------------- start screen
 
@@ -277,9 +281,17 @@ export class Hud {
       };
       img.src = minimapUrl;
     }
+    this.setPlaces(places);
+    if (this._mapOpen) this._fitMap();
+  }
+
+  /** places with `found: false` get an open marker */
+  setPlaces(places) {
+    this._places = places;
+    this._dirty = true;
     this._pins.textContent = '';
     this._pinList = places.map((p) => {
-      const pin = button(`hv-pin hv-pin-${String(p.kind || 'place').replace(/[^a-z0-9_-]/gi, '')}`, '', () => {
+      const pin = button(`hv-pin hv-pin-${String(p.kind || 'place').replace(/[^a-z0-9_-]/gi, '')}${p.found === false ? ' is-open-goal' : ''}`, '', () => {
         this._closeMapFromUi();
         this.opts.onAction?.('teleport', { x: p.x, z: p.z, name: p.name });
       });
@@ -289,7 +301,7 @@ export class Hud {
       this._pins.append(pin);
       return { place: p, pin, label, width: 0 };
     });
-    if (this._mapOpen) this._fitMap();
+    if (this._mapOpen) this._placePins();
   }
 
   update(dt, s) {
@@ -410,7 +422,9 @@ export class Hud {
       ctx.scale(scale, scale);
       ctx.translate(-x, -z);
       ctx.drawImage(this._image, b.x0, b.z0, b.x1 - b.x0, b.z1 - b.z0);
+      this.overlay?.(ctx, scale);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.lineCap = 'butt';
     }
 
     ctx.fillStyle = INK;
@@ -425,6 +439,8 @@ export class Hud {
       if (px * px + py * py > (c - 10) * (c - 10)) continue;
       ctx.beginPath();
       ctx.arc(c + px, c + py, 3.5, 0, Math.PI * 2);
+      ctx.fillStyle = places[i].found === false ? DEEP : INK;
+      ctx.strokeStyle = places[i].found === false ? INK : DEEP;
       ctx.fill();
       ctx.stroke();
     }
@@ -617,6 +633,11 @@ export class Hud {
     ctx.translate(this._mapW / 2, this._mapH / 2);
     if (this._image && b) {
       ctx.drawImage(this._image, (b.x0 - v.cx) * v.s, (b.z0 - v.cz) * v.s, (b.x1 - b.x0) * v.s, (b.z1 - b.z0) * v.s);
+      ctx.save();
+      ctx.scale(v.s, v.s);
+      ctx.translate(-v.cx, -v.cz);
+      this.overlay?.(ctx, v.s);
+      ctx.restore();
     }
     ctx.translate((this._pose.x - v.cx) * v.s, (this._pose.z - v.cz) * v.s);
     ctx.rotate(-this._pose.yaw);
@@ -630,7 +651,10 @@ export class Hud {
 
   _setMap(open) {
     if (open === this._mapOpen) return;
-    if (open) this._setPause(false);
+    if (open) {
+      this._setPause(false);
+      this.book?.toggle(false);
+    }
     this._mapOpen = open;
     this._map.classList.toggle('is-open', open);
     this.el.classList.toggle('is-mapping', open);
@@ -693,7 +717,7 @@ export class Hud {
     };
     const actions = el('div', 'hv-actions');
     const resume = button('hv-btn hv-btn-primary', 'Resume', () => leave());
-    actions.append(resume, button('hv-btn', 'Photo mode', () => leave('photo')), button('hv-btn', 'Reset to road', () => leave('reset')));
+    actions.append(resume, button('hv-btn', 'Logbook', () => leave('logbook')), button('hv-btn', 'Photo mode', () => leave('photo')), button('hv-btn', 'Reset to road', () => leave('reset')));
     if (document.fullscreenEnabled) {
       actions.append(button('hv-btn hv-if-touch', 'Full screen', () => {
         const full = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen({ navigationUI: 'hide' });
@@ -767,6 +791,7 @@ export class Hud {
     if (open === this._paused) return;
     if (open) {
       this._setMap(false);
+      this.book?.toggle(false);
       // the app may have moved the clock (T key) since the slider was last used
       if (Number.isFinite(this._pose.time)) this.settings.time = this._pose.time;
       for (const sync of this._syncers) sync();
@@ -806,6 +831,7 @@ export class Hud {
     if (this._photo) {
       this._setPause(false);
       this._setMap(false);
+      this.book?.toggle(false);
       this._blur();
     }
     this.el.classList.toggle('is-photo', this._photo);
