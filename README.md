@@ -1,0 +1,25 @@
+# Houtvenne in 3D
+
+A bicycle ride through a 3D replica of Houtvenne (Hulshout, Belgium): 2.35 x 4.2 km, built from open geodata.
+
+**Play online:** https://opivankristovi.github.io/houtvenne-3d/ (desktop browser with a graphics card; loads map data while you ride)
+
+**Run it yourself:** double-click `start.bat` (needs Node.js), or run `npm run dev` in `web`.
+
+## Controls
+W/S pedal and brake, A/D steer, Shift sprint, Space bell, C camera, M map (click to jump there), T one hour later, L lights, R back to the road, H photo mode, Esc pause. A gamepad should also work, but has not been tested with real hardware.
+
+`?q=low|medium|high|ultra` in the address picks the graphics quality, `?t=21.5` the time of day.
+
+## What is real and what is invented
+- Real: street layout, road and pavement outlines, building outlines, terrain, building heights and most roof shapes, positions of trees and hedges (LiDAR from about 2013-2015), lamp and utility poles, ground colours (aerial photo).
+- Modelled by hand: the Sint-Adrianus church. Set by hand after comparing with photos (`pipeline/btypes.py`): the primary school, the Centrum hall, the Strokapel, the shops and flats around the church square.
+- Houses built or rebuilt after the height scan have an estimated height and roof. Paved drives and yards are detected from the aerial photo, so some are missing or slightly too large.
+- Invented but plausible: windows, doors and brick colours of all other buildings, shop fronts elsewhere, dormers, wires, parked cars, style and position of the street-name plates, and everything outside the mapped rectangle.
+- Google Street View was only looked at for comparison. No Google imagery is included.
+
+## Rebuilding the data
+Python environment `.venv`; run in `pipeline/` in this order: `fetch, faces, ground, yards, tiles, textures, buildings, nature, life`. `faces` uses the building types that `buildings` writes, so on a completely fresh start run the list twice.
+
+## Sources
+(c) OpenStreetMap contributors (ODbL). Digitaal Vlaanderen: GRB, DHMV II, orthophoto. Code uses Three.js (MIT).
