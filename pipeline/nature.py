@@ -228,6 +228,9 @@ for (i,j),(M,DT) in cells.items():
     a,b=M.bytes(),DT.bytes(); open(OUT+f'p_{i}_{j}.bin','wb').write(struct.pack('<4I',len(M.v),len(M.i),len(DT.v),len(DT.i))+a[0]+a[1]+b[0]+b[1]); ci.append((i,j,round(M.ox,2),round(M.oz,2)))
 # ---- surface lookup, meta
 sf=K[::2,::2].copy(); Image.fromarray(np.dstack([sf*40,(forest*255).astype(np.uint8),(wm*255).astype(np.uint8)])).save(OUT+'surf.png')
+for p in places:                                             # the bakery moved up the street since it was mapped
+    if 'Bakkershuys' in p['name']: p.update(name="'t Bakkershuys",x=-203.5,z=297.5)
+places+=[dict(name='Bakkerij Georgette',x=68.0,z=23.0,kind='shop'),dict(name='Galerie Arbor',x=285.0,z=-1917.0,kind='shop')]
 seen=set(); places=[p for p in places if not(p['name'] in seen or seen.add(p['name']))]
 def ll(la,lo):
     from pyproj import Transformer; x,y=Transformer.from_crs(4326,31370,always_xy=True).transform(lo,la); return round(x-CX,1),round(CY-y,1)

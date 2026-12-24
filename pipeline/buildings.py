@@ -217,7 +217,7 @@ def wall(M,DT,a,b,zb,top,layer,tint,opens,g0,ustart=0,thick=.13):
         k=o['kind']; dp=-o.get('depth',thick); s0,s1,z0,z1=o['s0'],o['s1'],o['z0'],o['z1']; fc=o.get('frame',(.9,.9,.88))
         pts,t=tri(hp)
         if k=='win':
-            M.add([at(s,z,dp) for s,z in pts],N,[(s-s0,z-z0) for s,z in pts],o.get('glass',GLASS),(random.random(),random.random()*.999,o.get('lit',.5)),t,g0)
+            M.add([at(s,z,dp) for s,z in pts],N,[(s-s0,z-z0) for s,z in pts],o.get('glass',GLASS),(random.random()*(.29 if o.get('lit',.5)<=.2 else 1),random.random()*.999,o.get('lit',.5)),t,g0)
             f=.065; big=s1-s0
             inner=hp.buffer(-f,join_style=2); fr=hp.difference(inner)
             bars=[]

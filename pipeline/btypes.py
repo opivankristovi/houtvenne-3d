@@ -33,7 +33,7 @@ OV={
  **{k:dict(fac=MULTI[0],tint=MULTI[1],frame=WH,mod=0,typ='apt') for k in(4118616,4118913)}, 6546694:dict(fac=MULTI[0],tint=MULTI[1],frame=WH,mod=0,typ='apt',gable=(5.7,10.4)), 4118614:dict(fac=MULTI[0],tint=MULTI[1],frame=WH),
  4118523:dict(fac=BRICK_R,frame=(.16,.07,.05),mod=0),4118524:dict(fac=BRICK_R,frame=(.16,.07,.05),mod=0),4118520:dict(fac=WHITE_BRICK[0],tint=WHITE_BRICK[1],frame=WH,mod=0,shut=1),4118521:dict(fac=BRICK_B,tint=(.72,.66,.56),frame=(.2,.1,.05),mod=0),
  4118681:RED, 4118673:dict(typ='shop',fac=BRICK_R,frame=WH,mod=0,shut=1,fascia=(.25,.03,.03)), 7434210:dict(secs=[(((-6.65,52.40),(-.9998,-.0175)),(-3,9.45,-3,30),('s',(0,6.2),(4.8,9.9),(9.45,6.2)))],rest=3.2,fac=MULTI[0],tint=MULTI[1],frame=DK,mod=1,typ='apt'), 4118671:dict(fac=BRICK_B,frame=WH,mod=0),
- 6012980:dict(fac=PLASTER,frame=DK),6013129:BROWN,4118645:dict(fac=BRICK_B,frame=WH,mod=0,typ='apt',secs=[((ORANGE,(.6992,.7149)),(0,40,-5,30),('t',(0,4.5),(4,6.9),(9.7,3.2))),((ORANGE,(.5774,.8164)),(-40,3,-5,30),('t',(0,4.5),(4,6.9),(9.7,3.2)))]),4118780:BROWN,4118684:BROWN,
+ 6013129:BROWN,4118645:dict(fac=BRICK_B,frame=WH,mod=0,typ='apt',secs=[((ORANGE,(.6992,.7149)),(0,40,-5,30),('t',(0,4.5),(4,6.9),(9.7,3.2))),((ORANGE,(.5774,.8164)),(-40,3,-5,30),('t',(0,4.5),(4,6.9),(9.7,3.2)))]),4118780:BROWN,4118684:BROWN,
  6653060:dict(typ='shop',fac=BRICK_D,frame=DK,mod=1,flat=3.2,fascia=(.05,.05,.05)), 4118660:dict(typ='shop',fac=PLASTER,tint=(.88,.87,.84),frame=WH,mod=0,shut=1,awning=(.10,.10,.10),fascia=(.75,.74,.70)),
  # football club: canteen between two lower wings, flat strip along the artificial pitch (the rest is in landmarks.py)
  6199685:dict(typ='civic',fac=BRICK_B,tint=(.62,.50,.43),frame=WH,mod=0,face=(.9644,.2646),plain=1,roof=(TILE,(.115,.108,.102)),rest=3.0,
@@ -56,10 +56,13 @@ OV={
  6408034:dict(typ='house',fac=BRICK_R,tint=(.52,.45,.41),frame=(.30,.022,.045),mod=0,plain=1,roof=BROWN_T,rest=3.05,secs=[(PAL,(-1,20.95,9.2,20.5),('t',(9.2,3.9),(14.6,9.2),(20.5,3.7)),dict(typ='barn',blank=(.8353,-.5498))),(PAL,(-1,20.95,-1,9.2),('flat',3.35)),(PAL,(20.95,27,-1,24.5),('flat',3.6))]),
  3636087:dict(typ='barn',fac=BRICK_R,tint=(.52,.45,.41),roof=BROWN_T), 3636112:dict(fac=BRICK_R,tint=(.52,.45,.41),frame=WH,mod=0,plain=1,roof=ORANGE_T),
  4117603:dict(typ='house',fac=BRICK_R,tint=(.60,.50,.45),frame=WH,mod=0,roof=ORANGE_T,solar=(-.5,-.87)), 2251875:dict(typ='house',fac=BRICK_R,tint=(.52,.45,.41),frame=WH,mod=0,shut=0,plain=1,roof=ORANGE_T),
+ # businesses that look like a house or a plain hall (the others are in landmarks.py)
+ 4118720:dict(fac=BRICK_B,tint=(.50,.34,.29),frame=WH,mod=0,shut=1,plain=1,roof=SLATES), 7805681:dict(typ='house',fac=PLASTER,tint=(.86,.86,.84),frame=DK,mod=1,flat=6.1),
+ 4117847:dict(typ='house',fac=BRICK_R,tint=(.60,.40,.32),frame=WH,mod=0,plain=1,roof=DARK_T), 6408234:dict(typ='hall',fac=PLASTER,tint=(.86,.86,.84),mod=1,frame=DK),
  2251641:dict(typ='chapel',fac=PLASTER,tint=(.93,.92,.89),frame=(.12,.12,.12),mod=0,face=(.93,.36),slate=1),
 }
 # hedges and trees read from the old height scan that would stand in a gateway, a new building or in front of a landmark: (x, z, radius)
-CLEAR=[(238.5,-141,6),(238,-150,5),(236.5,-159,5),(210,-243,8),(215,-238,8),(-41,-381.5,5),(-1527,-2157,8),(-1522,-2152,6)]
+CLEAR=[(238.5,-141,6),(238,-150,5),(236.5,-159,5),(210,-243,8),(215,-238,8),(-41,-381.5,5),(-1527,-2157,8),(-1522,-2152,6),(-202,302,5),(-197,299,4),(292,-1902,4)]
 SHOP={'pub','restaurant','fast_food','cafe','pharmacy','doctors','bank'}
 def classify(F):
     """F: list of (polygon, main?, oidn, kind) -> {oidn: type}"""
