@@ -2,7 +2,7 @@
 import pickle, sys, time
 from common import *
 from scipy import ndimage as nd
-from shapely.geometry import shape, Polygon
+from shapely.geometry import shape, Polygon, LineString
 from shapely.ops import unary_union
 import xml.etree.ElementTree as ET
 from pyproj import Transformer
@@ -14,10 +14,11 @@ water=[shape(f['geometry']) for f in grb('WTZ')]
 T=Transformer.from_crs(4326,31370,always_xy=True)
 r=ET.parse(R+'osm.xml').getroot()
 nodes={e.get('id'):T.transform(float(e.get('lon')),float(e.get('lat'))) for e in r if e.tag=='node'}
-land=[]
+land=[]; hws=[]
 for e in r:
     if e.tag!='way': continue
     d={t.get('k'):t.get('v') for t in e.findall('tag')}; c=[nodes[q.get('ref')] for q in e.findall('nd') if q.get('ref') in nodes]
+    if 'highway' in d and len(c)>1: hws.append((LineString(c),d))
     if len(c)>3 and c[0]==c[-1]:
         k=d.get('landuse') or d.get('natural') or d.get('leisure') or d.get('amenity')
         if k: land.append((k,Polygon(c).buffer(0),d))
@@ -31,12 +32,14 @@ for i,k in enumerate(('verge','track','pave','red','road')): K=np.asarray(raster
 log('rasters')
 def lu(*ks): return np.asarray(raster_polys([g for k,g,_ in land if k in ks]))>0
 forest=lu('forest','wood','scrub'); field=lu('farmland'); meadow=lu('meadow','grass','heath','wetland'); nursery=lu('plant_nursery','orchard')
-# --- terrain grid 2 m (nodes), slightly carved water
-z=dtm.copy(); w1=(np.asarray(raster_polys(water,res=1.0))>0)&(np.asarray(raster_polys(layer(['road','track','pave','red']),res=1.0))==0)
-z=nd.gaussian_filter(z,.8); z-=nd.gaussian_filter(w1.astype(np.float32),1.0)*.7
+# --- terrain grid 2 m (nodes); bed cut just under the water surface at nodes in the water only, so the banks stay where they are
+w1=(np.asarray(raster_polys(water,res=1.0))>0)&(np.asarray(raster_polys(layer(['road','track','pave','red']),res=1.0))==0)
 gw,gh=WM//2+1,HM//2+1
 yy,xx=np.mgrid[0:gh,0:gw]*2.0
-hm=nd.map_coordinates(z,[np.clip(yy-.5,0,HM-1),np.clip(xx-.5,0,WM-1)],order=1)
+at2=lambda z:nd.map_coordinates(z,[np.clip(yy-.5,0,HM-1),np.clip(xx-.5,0,WM-1)],order=1)
+hm=at2(nd.gaussian_filter(dtm,.8)); wet=at2(w1.astype(np.float32))>.3
+wet&=at2(nd.maximum_filter(np.asarray(raster_polys(layer(['road','pave','red']),res=1.0)),3).astype(np.float32))==0     # no dips in the street beside a ditch
+hm=np.where(wet,np.minimum(hm,at2(nd.minimum_filter(dtm,5))-.22),hm)       # nature.py puts the water at that minimum - .12
 (np.clip(hm,0,60)*1000).astype('<u2').tofile(OUT+'height.bin'); log('height',gw,gh,hm.min(),hm.max())
 np.save(W_+'hm.npy',hm.astype(np.float32)); np.save(W_+'n1.npy',n1.astype(np.float32))
 if 'height' in sys.argv: sys.exit()
@@ -86,14 +89,23 @@ ff=forest&canopy; floor=np.array([.072,.062,.036],np.float32); m=nd.gaussian_fil
 clean[WA]=np.array([.05,.05,.03])
 l_=clean.max(2,keepdims=True); clean*=np.where(l_>.36,(.36+(l_-.36)*.25)/np.maximum(l_,1e-3),1)
 # lift: aerial greens are dark + cold (morning haze); neutral grade so the renderer gets plausible albedo
-clean=clean*np.array([1.22,1.22,1.16],np.float32); log('clean')
+clean=clean*np.array([1.22,1.22,1.16],np.float32)
+# carriageway material from the OSM surface tag: the terrain shader tells asphalt from concrete by the tone
+tagged=lambda *s:(np.asarray(raster_polys([g.buffer(4.5,cap_style=2) for g,d in hws if d.get('surface') in s and d['highway'] in('residential','unclassified','tertiary','secondary','service','living_street')]))>0)&(K==5)
+rest=np.asarray(raster_polys([g.buffer(3,cap_style=2) for g,d in hws if d.get('surface')!='asphalt' and d['highway'] in('residential','unclassified','tertiary','secondary')]))>0
+asph=tagged('asphalt')&~rest; conc=tagged('concrete')&~asph; del rest        # at a junction the road that is crossed keeps its own surface
+l_=clean@np.array([.3,.6,.1],np.float32)
+k_=np.where(asph,np.clip(.14/np.maximum(l_,.03),.2,1.6),np.where(conc,np.maximum(.29/np.maximum(l_,.03),1),1)).astype(np.float32)
+clean*=nd.gaussian_filter(k_,.8)[...,None]; del l_,k_; log('clean')
 alb=(np.clip(clean,0,1)**(1/2.2)*255).astype(np.uint8)
 np.save(W_+'albedo.npy',alb); np.save(W_+'K.npy',K); np.save(W_+'exg.npy',exg.astype(np.float16))
 # --- vegetation masks
 cl=(clean**(1)); s2=cl.sum(2)+1e-4; e2=(2*cl[...,1]-cl[...,0]-cl[...,2])/s2
-dens=np.clip((nd.gaussian_filter(e2,1.0)-.02)/.10,0,1); dens[canopy&~forest]=1; dens[K==1]=np.maximum(dens[K==1],.9); clean[K==1]=clean[K==1]*.45+np.array([.105,.135,.045],np.float32)*.55; alb=(np.clip(clean,0,1)**(1/2.2)*255).astype(np.uint8); np.save(W_+'albedo.npy',alb)
+dens=np.clip((nd.gaussian_filter(e2,1.0)-.02)/.10,0,1); dens[canopy&~forest]=1; dens[K==1]=np.maximum(dens[K==1],.9); clean[K==1]=clean[K==1]*.45+np.array([.105,.135,.045],np.float32)*.55; alb=(np.clip(clean,0,1)**(1/2.2)*255).astype(np.uint8); np.save(W_+'albedo0.npy',alb); np.save(W_+'albedo.npy',alb)
 wild=np.full((H,W),.22,np.float32); wild[meadow]=.62; wild[field]=.5; wild[nursery]=.45; wild[K==1]=.55; wild[forest]=1
 wild=nd.gaussian_filter(wild,2)
+# on the carriageway (where wild is otherwise unused) wild=1 means block paving, read by the terrain shader
+wild[K==5]=0; wild[tagged('paving_stones','sett')]=1
 dens[(K>=2)|B|WA]=0; dens=nd.gaussian_filter(dens,.8)
 np.save(W_+'dens.npy',(dens*255).astype(np.uint8)); np.save(W_+'dens0.npy',(dens*255).astype(np.uint8)); np.save(W_+'wild.npy',(wild*255).astype(np.uint8)); log('veg')
 # minimap

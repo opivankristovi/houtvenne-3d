@@ -61,8 +61,14 @@ OV={
  4117847:dict(typ='house',fac=BRICK_R,tint=(.60,.40,.32),frame=WH,mod=0,plain=1,roof=DARK_T), 6408234:dict(typ='hall',fac=PLASTER,tint=(.86,.86,.84),mod=1,frame=DK),
  2251641:dict(typ='chapel',fac=PLASTER,tint=(.93,.92,.89),frame=(.12,.12,.12),mod=0,face=(.93,.36),slate=1),
 }
+from houses import HOUSES
+OV={**OV,**HOUSES}
 # hedges and trees read from the old height scan that would stand in a gateway, a new building or in front of a landmark: (x, z, radius)
-CLEAR=[(238.5,-141,6),(238,-150,5),(236.5,-159,5),(210,-243,8),(215,-238,8),(-41,-381.5,5),(-1527,-2157,8),(-1522,-2152,6),(-202,302,5),(-197,299,4),(292,-1902,4)]
+CLEAR=[(238.5,-141,6),(238,-150,5),(236.5,-159,5),(210,-243,8),(215,-238,8),(-41,-381.5,5),(-1527,-2157,8),(-1522,-2152,6),(-202,302,5),(-197,299,4),(292,-1902,4),
+ # open field and new plots along Vennekensstraat: felled since the scan
+ (1,-245,3),(20,-255,3),(21,-248,3),(26,-265,3),(32,-260,3),(33,-255,3),(36,-240,3),(36,-234,3),(36,-224,3),(41,-208,3),(40,-200,3),(17,-276,3),(24,-278,3),(23,-283,3),(17,-288,3),(15,-286,3),(12,-292,3),(6,-298,3),(1,-303,3),(8,-311,3),(17,-313,3),(17,-308,3),(19,-302,3),(22,-309,3),(23,-297,3),(25,-293,3)]
+# trees grown since the scan, read from the aerial photo: x, z, height, crown radius, kind
+GROWN=[(54,-150,8.5,4,0),(56,-136,9,4.5,0),(60,-124,9,4,0),(57,-114,9.5,4.5,3)]
 SHOP={'pub','restaurant','fast_food','cafe','pharmacy','doctors','bank'}
 def classify(F):
     """F: list of (polygon, main?, oidn, kind) -> {oidn: type}"""

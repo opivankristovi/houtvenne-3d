@@ -63,12 +63,29 @@ for f in faces:
 # long reddish strips running along a carriageway are cycle paths, whatever the segment data calls them
 hue=lambda c:((c[0]-(c[1]+c[2])/2)/(c.sum()+1),(2*c[1]-c[0]-c[2])/(c.sum()+1))
 rds=unary_union([f for f,k,_ in out if k=='road']).buffer(2.6)
-cyc=[i for i,(f,k,c) in enumerate(out) if k in('track','pave') and hue(c)[0]>.045 and hue(c)[1]<.02 and f.length>80 and 2*f.area/f.length<5 and f.intersection(rds).area>.6*f.area]
+# where OSM tags a separate cycle track, a fainter red is enough: the same track otherwise flips between red and grey along its length
+import xml.etree.ElementTree as ET
+from pyproj import Transformer
+T=Transformer.from_crs(4326,31370,always_xy=True); osm=ET.parse(R+'osm.xml').getroot()
+nodes={e.get('id'):T.transform(float(e.get('lon')),float(e.get('lat'))) for e in osm if e.tag=='node'}
+ways=[([nodes[q.get('ref')] for q in e.findall('nd') if q.get('ref') in nodes],{t.get('k'):t.get('v') for t in e.findall('tag')}) for e in osm if e.tag=='way']
+tr=unary_union([LineString(c) for c,d in ways if len(c)>1 and any(k.startswith('cycleway') and v=='track' for k,v in d.items())]).buffer(8)
+long_=lambda f:f.length>80 and 2*f.area/f.length<5
+cyc=[i for i,(f,k,c) in enumerate(out) if (k in('track','pave') and hue(c)[0]>.045 and hue(c)[1]<.02 and long_(f) and f.intersection(rds).area>.6*f.area)
+     or (k=='pave' and hue(c)[0]>.03 and long_(f) and f.intersection(tr).area>.7*f.area)]
+GREY=Point(CX-14,CY+211); cyc=[i for i in cyc if out[i][0].distance(GREY)>4]          # the shoulder along the field in Vennekensstraat is plain grey in the photo
 for i in cyc: f,k,c=out[i]; out[i]=(f,'red',c); print('cycle path',k,round(f.area),round(f.length),round(f.centroid.x-CX),round(CY-f.centroid.y))
 if cyc:
     u=unary_union([out[i][0] for i in cyc]).buffer(.4)
     for i,(f,k,c) in enumerate(out):
         if k in('pave','verge') and f.area<40 and hue(c)[0]>.04 and hue(c)[1]<.045 and f.intersects(u): out[i]=(f,'red',c)
+# planted beds inside the red strips
+import beds, shapely
+bd=beds.find([f for f,k,_ in out if k=='red' and f.length>80],[f for f,k,_ in out if k=='road'],[shapely.force_2d(s) for s,_ in segs]); bu=unary_union(bd); print('planted beds',len(bd)); pickle.dump(bd,open(W_+'beds.pkl','wb')); cut=[]
+for f,k,c in out:
+    if k!='red' or not f.intersects(bu): cut.append((f,k,c)); continue
+    r=f.difference(bu); cut+=[(q,k,c) for q in(r.geoms if hasattr(r,'geoms') else [r]) if q.geom_type=='Polygon' and q.area>.05]
+out=cut+[(f,'verge',None) for f in bd]
 # unpaved paths without a road-domain polygon
 extra=[]
 for s,p in segs:

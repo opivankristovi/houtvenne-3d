@@ -33,6 +33,20 @@ lot=(((K==3)|(K==5)|(K==0))&PK&~AX)&~nd.binary_dilation(bld|(pt>0),iterations=1)
 def fits(x,y,d,free=free):
     e=x+SX*-d[1]+SY*d[0]; n=y+SX*d[0]+SY*d[1]; i=((e-X0)*2).astype(int); j=((Y1-n)*2).astype(int)
     return i.min()>=8 and j.min()>=8 and i.max()<W-8 and j.max()<H-8 and free[j,i].mean()>.975
+def blocks(x,y,d,q):
+    """would a car here leave less than 1 m of a narrow pavement free?"""
+    r=(x-q[0],y-q[1]); L=math.hypot(*r)
+    if L<.5: return False
+    r=(r[0]/L,r[1]/L); t=np.arange(0,16,.25); k=K[np.clip(((Y1-q[1]-r[1]*t)*2).astype(int),0,H-1),np.clip(((q[0]+r[0]*t-X0)*2).astype(int),0,W-1)]
+    road_=np.nonzero(k==5)[0]
+    if not len(road_): return False
+    p=road_[0]
+    while p<len(k) and k[p]==5: p+=1
+    while p<len(k) and k[p]!=3 and k[p]!=5: p+=1             # past a cycle path or verge to the pavement
+    n=p
+    while n<len(k) and k[n]==3: n+=1
+    s,w=p*.25,(n-p)*.25; a=abs(d[0]*r[0]+d[1]*r[1])*2.25+abs(d[0]*r[1]-d[1]*r[0])*.92; lo,hi=L-a,L+a
+    return 0<w<=3.2 and lo<s+w-.3 and hi>s+.3 and max(0,lo-s)+max(0,s+w-hi)<1
 cars=[]; grid={}
 def far(x,y,r):
     a,b=int(x//16),int(y//16)
@@ -49,7 +63,7 @@ for p in meta['parking']:
         for u in np.arange(1.6,la-1.4,2.75):
             x,y=c[0]+a*u+b*v
             if random.random()<.42 and fits(x,y,tuple(b),lot) and far(x,y,2.5): put(x,y,tuple(b)); n+=1
-npark=len(cars); jj,ii=np.nonzero(free&(near<13)&(near>1.2)); o=rng.permutation(len(jj))[:26000]
+npark=len(cars); jj,ii=np.nonzero(free&(near<13)&(near>1.2)); o=rng.permutation(len(jj))[:40000]
 for k in o:
     if len(cars)-npark>=470: break
     x,y=X0+(ii[k]+.5)/2,Y1-(jj[k]+.5)/2
@@ -58,7 +72,7 @@ for k in o:
     if r>32: continue
     pr=(-d[1],d[0]); opts=[pr,d] if r>5.5 else [d]
     for e in opts:
-        if fits(x,y,e): put(x,y,e); break
+        if fits(x,y,e) and not blocks(x,y,e,q): put(x,y,e); break
 signs=[]; named=[(g,p) for g,p in segs if (p['LSTRNM'] or 'nvt')!='nvt' or (p['RSTRNM'] or 'nvt')!='nvt']; nm=lambda p:p['LSTRNM'] if p['LSTRNM'] and p['LSTRNM']!='nvt' else p['RSTRNM']; used=[]
 ends={}
 for g,p in named:

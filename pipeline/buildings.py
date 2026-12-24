@@ -3,7 +3,7 @@ import os, sys, pickle, math, random, struct, colorsys
 from multiprocessing import Pool
 from common import *
 from btypes import OV, classify
-import landmarks
+import landmarks, roofs
 import mapbox_earcut as earcut
 from shapely.geometry import shape, Polygon, LineString, Point, box, MultiPolygon
 from shapely.ops import unary_union, split
@@ -58,69 +58,9 @@ def polys(g):
 class Roof:
     def __init__(s,kind,planes,err): s.kind=kind; s.planes=planes; s.err=err
     def z(s,x,y): return min(a*x+b*y+c for a,b,c in s.planes)
-def fit(part,D):
-    dsm,_=D; r=part.minimum_rotated_rectangle
-    if r.geom_type!='Polygon': return Roof('flat',[(0,0,3)],9)
-    c=np.array(r.exterior.coords)[:4]; e1,e2=c[1]-c[0],c[2]-c[1]
-    if np.hypot(*e1)<np.hypot(*e2): e1,e2=e2,e1
-    L,Wd=np.hypot(*e1),np.hypot(*e2); ctr=c.mean(0)
-    if Wd<.5: return Roof('flat',[(0,0,3)],9)
-    u,v=e1/L,e2/Wd
-    x0,y0,x1,y1=part.bounds; inner=part.buffer(-.7)
-    if inner.is_empty: inner=part
-    from shapely import contains_xy
-    gx,gy=np.meshgrid(np.arange(math.floor(x0)+.5,x1,1),np.arange(math.floor(y0)+.5,y1,1)); gx,gy=gx.ravel(),gy.ravel()
-    m=contains_xy(inner,gx,gy)
-    if m.sum()<3: m=contains_xy(part,gx,gy)
-    if m.sum()<1: gx,gy,m=np.array([ctr[0]]),np.array([ctr[1]]),np.array([True])
-    gx,gy=gx[m],gy[m]; q=dsm[np.clip((Y1-gy).astype(int),0,HM-1),np.clip((gx-X0).astype(int),0,WM-1)].astype(float)
-    if len(q)>900: k=np.linspace(0,len(q)-1,900).astype(int); gx,gy,q=gx[k],gy[k],q[k]
-    med=float(np.median(q)); best=Roof('flat',[(0,0,med)],float(np.mean(np.minimum(abs(q-med),2)))+.0)
-    if len(q)<6: return best
-    du=(gx-ctr[0])*u[0]+(gy-ctr[1])*u[1]; dv=(gx-ctr[0])*v[0]+(gy-ctr[1])*v[1]
-    def lsq(f):
-        w=np.ones(len(q),bool)
-        for _ in range(3):
-            A=np.c_[np.ones(w.sum()),f[w]]; s,*_=np.linalg.lstsq(A,q[w],rcond=None); e=abs(s[0]+s[1]*f-q); w=e<max(.5,np.percentile(e,75))
-            if w.sum()<4: break
-        return s[0],s[1],float(np.mean(np.minimum(e,2)))
-    def cand(kind,f,mk,pen):
-        nonlocal best
-        z0,sl,err=lsq(f)
-        if kind!='shed' and not .22<sl<1.9: return
-        if kind=='shed' and not .06<abs(sl)<.62: return
-        if err+pen<best.err*.93-.02: best=Roof(kind,mk(z0,sl),err+pen)
-    pl=lambda n,s,off,z0:(s*n[0],s*n[1],z0-s*(n[0]*ctr[0]+n[1]*ctr[1])+off)
-    for ax,ay,A,B_,da,db in((u,v,L,Wd,du,dv),(v,u,Wd,L,dv,du)):
-        if B_<2.5: continue
-        for o in(0,-.12,.12):
-            if o and Wd<6: continue
-            o_=o*B_; f=B_/2-abs(db-o_)
-            cand('gable',f,lambda z0,s,ay=ay,o_=o_,B_=B_:[pl(ay,-s,s*(B_/2+o_),z0),pl(-ay,-s,s*(B_/2-o_),z0)],.03+(0 if ay is v else .05))
-        if B_*abs(lsq(db)[1])<3.0: cand('shed',db,lambda z0,s,ay=ay:[pl(ay,s,0,z0)],.12)
-    f=np.minimum(Wd/2-abs(dv),L/2-abs(du))
-    cand('hip',f,lambda z0,s:[pl(v,-s,s*Wd/2,z0),pl(-v,-s,s*Wd/2,z0),pl(u,-s,s*L/2,z0),pl(-u,-s,s*L/2,z0)],.05)
-    return best
-def partition(part,D,depth=0):
-    f=fit(part,D); r=part.minimum_rotated_rectangle.area or 1
-    if depth>=3 or part.area<28 or part.area/r>.93: return [(part,f)]
-    base=f.err*part.area; best=None; c=list(orient(part).exterior.coords)[:-1]; n=len(c)
-    for i in range(n):
-        a,b,d=np.array(c[i-1]),np.array(c[i]),np.array(c[(i+1)%n]); e,g=b-a,d-b
-        if e[0]*g[1]-e[1]*g[0]>-.15: continue            # reflex corners only
-        for dr in (e,-g):
-            l=np.hypot(*dr)
-            if l<.4: continue
-            dr=dr/l; ps=[p for p in polys(split(part,LineString([b-dr*.02,b+dr*80])))]
-            if len(ps)<2 or min(p.area for p in ps)<7: continue
-            fs=[fit(p,D) for p in ps]; e_=sum(x.err*p.area for x,p in zip(fs,ps))+.05*part.area*.5
-            rect=sum(p.minimum_rotated_rectangle.area for p in ps); e_+= .10*(rect-r)*0+.06*max(0,rect-part.area)
-            if best is None or e_<best[0]: best=(e_,ps)
-    if best and best[0]<(base+.06*max(0,r-part.area))*.9: return [q for p in best[1] for q in partition(p,D,depth+1)]
-    return [(part,f)]
-
 def lin(c): return tuple((max(0,min(1,x)))**2.2 for x in c)
 class Ctx: pass
+OPENINGS=[]                                    # (kind, both ends, outward normal) of doors and garage doors, read by nature.py
 C=Ctx()
 def init():
     C.dtm,C.dsm=heights('DTM'),heights('DSM'); C.hm=np.load(W_+'hm.npy'); C.ortho=np.load(W_+'ortho.npy',mmap_mode='r'); C.n=np.clip(C.dsm-C.dtm,0,60)
@@ -140,6 +80,7 @@ def roofcol(p):
     l=q.sum(1); return q[l>=np.percentile(l,55)].mean(0)
 
 P3=lambda x,y,z:(x-CX,z,CY-y)
+roofs.bind(globals())
 def emit_roof(M,part,roof,ov,style,g0,neigh):
     """tiled roof incl. overhang, fascia and soffit"""
     lay,tint=style[:2]; T=.13
@@ -208,7 +149,8 @@ def wall(M,DT,a,b,zb,top,layer,tint,opens,g0,ustart=0,thick=.13):
         else: ring=[(s0,z0),(s1,z0),(s1,z1),(s0,z1)]
         hp=Polygon(ring)
         if not hp.is_valid or not P.buffer(-.06).contains(hp): continue
-        holes.append((o,ring,hp)); 
+        holes.append((o,ring,hp))
+        if z0<g0+.5: OPENINGS.append((o['kind'],*[round(float(q),2) for q in(a[0]+d[0]*s0,a[1]+d[1]*s0,a[0]+d[0]*s1,a[1]+d[1]*s1)],round(float(nr[0]),3),round(float(nr[1]),3)))
     P0=P; ar_=lambda o:o.get('arch',0)
     if holes: P=P.difference(unary_union([h[2] for h in holes]))
     for p in polys(P):
@@ -453,6 +395,54 @@ def dormer(M,DT,part,regs,front,r,frame,rl,rt,g0,mod):
         for P,sg in((B,1),(A,-1)):
             t=[P3(*P,z-.12),P3(*bk(P),z+h),P3(*P,z+h)]; M.add(t if sg>0 else t[::-1],(al[0]*sg,0,-al[1]*sg),[(0,0),(dep,h),(0,h)] if sg>0 else [(0,h),(dep,h),(0,0)],st[0],st[1],[0,1,2],g0)
         e=np.array(P3(*B,0))-np.array(P3(*A,0)); u=np.array([n[0],0,-n[1]]); oo=np.array(P3(*bk(A,dep+.1),z+h)); DT.box(tuple(oo-e/w*.14),e*(1+.28/w),(0,.13,0),u*(dep+.32),PAINT,(.10,.10,.10) if mod else (.62,.61,.58),g0)
+def street_front(g,sp):
+    """(middle of the front wall, frame) of a house: frame = origin at the left end of the front seen from the street, direction to the right"""
+    k=C.rt.nearest(g.centroid); bb=C.roads[k].boundary; co=list(orient(g).exterior.coords); ed=[]
+    for a,b in zip(co,co[1:]):
+        L=math.hypot(b[0]-a[0],b[1]-a[1])
+        if L<2.4: continue
+        mx,my=(a[0]+b[0])/2,(a[1]+b[1])/2; nx,ny=(b[1]-a[1])/L,-(b[0]-a[0])/L
+        if 'face' in sp: s=nx*sp['face'][0]*9+ny*sp['face'][1]*9+min(L,9)*.05
+        else: q=bb.interpolate(bb.project(Point(mx,my))); dx,dy=q.x-mx,q.y-my; dd=math.hypot(dx,dy) or 1; s=(nx*dx+ny*dy)/dd*12-dd*.6+min(L,9)*.5
+        ed.append((s,(mx,my),((b[0]-a[0])/L,(b[1]-a[1])/L)))
+    if not ed: return None
+    _,m,d=max(ed); n=(-d[1],d[0]); q=[((c[0]-m[0])*d[0]+(c[1]-m[1])*d[1],(c[0]-m[0])*n[0]+(c[1]-m[1])*n[1]) for c in co]
+    s=[a for a,b in q if b<sp.get('deep',2.6)]; s0,s1=min(s),max(s); return m,(m[0]+d[0]*s0,m[1]+d[1]*s0),d,s1-s0
+def own_front(sp,ff,a,b,L,N,g0,eave,M,DT,lit):
+    """openings of a front given in btypes.OV: front=[(position 0..1 from the left, width, bottom, top, kind, colour)]
+    w window, s window with the blind down, h window with hinged shutters, d door, g garage door, b bay or panel standing out of the wall (colour = (layer, tint, depth, its own openings))"""
+    _,o,d,W=ff
+    if N[0]*d[1]-N[1]*d[0]<.9: return None                               # not a wall that looks at the street
+    k=(a[0]-o[0])*d[0]+(a[1]-o[1])*d[1]; dep=-((a[0]-o[0])*-d[1]+(a[1]-o[1])*d[0])
+    if dep<-sp.get('deep',2.6): return None
+    fr=sp.get('frame',(.86,.86,.84)); out=[]
+    def mk(c,w,z0,z1,kind,cl=None,top=99):
+        q=dict(s0=c-w/2,s1=c+w/2,z0=g0+z0,z1=g0+min(z1,top))
+        if kind=='d': q.update(kind='door',color=cl or sp.get('doorc',(.10,.10,.10)),light=1 if w<1.15 else 0)
+        elif kind=='g': q.update(kind='garage',color=cl or (.75,.75,.73))
+        else: q.update(kind='win',frame=fr,lit=lit(),transom=sp.get('transom',0),shutter=1.0 if kind=='s' else 0,shc=cl if kind=='s' and cl else (.84,.84,.81),lint=sp.get('lint'),arch=sp.get('arch',0),rise=.14)
+        return q
+    e=np.array([d[0],0,-d[1]]); n3=np.array([N[0],0,-N[1]])
+    for f,w,z0,z1,kind,*x in sp['front']:
+        c=f*W-k; cl=x[0] if x else None
+        if c-w/2<.06 or c+w/2>L-.06: 
+            if not(kind=='b' and 0<c<L): continue
+        if kind=='b':
+            lay,tn,dp,ops=cl; q=lambda s,v:(a[0]+d[0]*s+N[0]*v,a[1]+d[1]*s+N[1]*v); s0,s1=max(0,c-w/2),min(L,c+w/2); w=s1-s0
+            wall(M,DT,q(s0,dp),q(s1,dp),g0+z0,[(0,g0+z1),(w,g0+z1)],lay,tn,[{**mk(u*w,v,z0+h0,z0+h1,y,*r),'depth':min(.13,dp-.012)} for u,v,h0,h1,y,*r in ops],g0)
+            M.quad(P3(*q(s0,-.1),g0+z0),P3(*q(s0,dp),g0+z0),P3(*q(s0,dp),g0+z1),P3(*q(s0,-.1),g0+z1),lay,tn,g0); M.quad(P3(*q(s1,dp),g0+z0),P3(*q(s1,-.1),g0+z0),P3(*q(s1,-.1),g0+z1),P3(*q(s1,dp),g0+z1),lay,tn,g0)
+            bk=max(.1,x[1]) if len(x)>1 else .1
+            M.quad(P3(*q(s0-.05,dp+.06),g0+z1),P3(*q(s1+.05,dp+.06),g0+z1),P3(*q(s1+.05,-bk),g0+z1+.06),P3(*q(s0-.05,-bk),g0+z1+.06),PAINT,(.2,.2,.2),g0)
+            if bk>.2:
+                for s,sg in((s0,-1),(s1,1)): P=[P3(*q(s,-.1),g0+z0),P3(*q(s,-.1),g0+z1),P3(*q(s,-bk),g0+z1)]; M.add(P if sg<0 else P[::-1],tuple(e*sg),[(0,0),(0,1),(1,1)],lay,tn,[0,1,2],g0)
+            if z0>.5: M.quad(P3(*q(s0,-.1),g0+z0),P3(*q(s1,-.1),g0+z0),P3(*q(s1,dp),g0+z0),P3(*q(s0,dp),g0+z0),lay,tuple(v*.7 for v in tn),g0)
+            continue
+        out.append(mk(c,w,z0,z1,kind,cl if kind!='h' else None,eave-.12 if z0<eave-.6 else 99))
+        if kind=='h':
+            z1=min(z1,eave-.12); hw=min(.45,w*.45)
+            for s in(c-w/2-hw-.03,c+w/2+.03):
+                if .02<s and s+hw<L-.02: DT.box(tuple(np.array(P3(a[0]+d[0]*s,a[1]+d[1]*s,g0+z0-.04))),e*hw,(0,z1-z0+.08,0),n3*.05,LOUVRE,cl or (.12,.2,.14),g0,'xXYZy')
+    return out
 def building(idx,M,DT,col):
     g,main,oidn,kind=C.feats[idx]; r=random.Random(oidn); random.seed(oidn)
     g=orient(g.simplify(.12)); 
@@ -466,18 +456,21 @@ def building(idx,M,DT,col):
     if kind=='afdak': return canopy(g,partition(Polygon(g.exterior),(C.dsm,None)),M,DT,g0,near,sp.get('roof',(0,random.choice(((.20,.21,.22),(.34,.33,.31),(.16,.13,.11)))))[1])
     if cabin: typ='shed'; main=False
     main=main or typ not in('shed','barn','hall'); q_n=g.buffer(-.7); q_n=scan(q_n if q_n.geom_type=='Polygon' and not q_n.is_empty else g)
-    if 'wing' in sp: parts=wing(Polygon(g.exterior),sp['wing'],g0,sp['secs'])
+    ff=street_front(g,sp) if 'front' in sp or 'fsecs' in sp else None
+    if 'fsecs' in sp: fo=((ff[1][0]-CX,ff[1][1]-CY),ff[2]); parts=sections(Polygon(g.exterior),[(fo,*q) for q in sp['fsecs']],sp.get('rest'),g0)
+    elif 'wing' in sp: parts=wing(Polygon(g.exterior),sp['wing'],g0,sp['secs'])
     elif 'secs' in sp: parts=sections(Polygon(g.exterior),sp['secs'],sp.get('rest'),g0)
     elif cabin: parts=[(Polygon(g.exterior),Roof('flat',[(0,0,g0+float(np.clip(np.median(q_n),2.5,3.0)))],0))]
     elif 'flat' in sp: parts=[(Polygon(g.exterior),Roof('flat',[(0,0,g0+sp['flat'])],0))]
     else: parts=partition(Polygon(g.exterior),(C.dsm,None))
     if 'hip' in sp: e_,r_i=sp['hip']; q0=gable(parts[0][0],g0,e_,r_i); k=max(range(len(parts)),key=lambda i:parts[i][0].area); parts[k]=(parts[k][0],hip(parts[k][0],g0,e_,r_i))
     if 'gable' in sp: k=max(range(len(parts)),key=lambda i:parts[i][0].area); parts[k]=(parts[k][0],gable(parts[k][0],g0,*sp['gable']))
-    hts=[f.z(*p.representative_point().coords[0])-g0 for p,f in parts]; shaped=any(k in sp for k in('wing','secs','flat','hip','gable')); new=max(hts)<1.7 or (main and not shaped and float((q_n>1.8).mean())<.48)     # built or rebuilt after the height scan
+    hts=[f.z(*p.representative_point().coords[0])-g0 for p,f in parts]; shaped=any(k in sp for k in('wing','secs','fsecs','flat','hip','gable')); new=max(hts)<1.7 or (main and not shaped and float((q_n>1.8).mean())<.48)     # built or rebuilt after the height scan
     if main and not shaped and not new and len(parts)>1:                          # parts added after the scan
         med=lambda p:float(np.median(scan(p.buffer(-.5) if p.buffer(-.5).geom_type=='Polygon' and not p.buffer(-.5).is_empty else p))); gone=[med(p)<1.2 for p,_ in parts]
         if sum(p.area for (p,_),k in zip(parts,gone) if k)>.45*g.area: new=True
         else: parts=[(p,Roof('flat',[(0,0,g0+2.95)],0) if k else f) for (p,f),k in zip(parts,gone)]
+    if main and not shaped and not new and g.area<400 and sum(getattr(f,'raw',0)*p.area for p,f in parts)>.95*g.area: new=True      # trees over the roof: the scan says nothing
     rc=roofcol(g)/255; hue,sat,val=colorsys.rgb_to_hsv(*rc); red=rc[0]>rc[2]*1.18 and rc[0]>rc[1]*1.10
     area=g.area
     if new and not shaped and not cabin:
@@ -520,9 +513,10 @@ def building(idx,M,DT,col):
         if L<2.4: continue
         mx,my=(a[0]+b[0])/2,(a[1]+b[1])/2; nx,ny=(b[1]-a[1])/L,-(b[0]-a[0])/L
         bb=rd.boundary; q=bb.interpolate(bb.project(Point(mx,my))); dx,dy=q.x-mx,q.y-my; dd=math.hypot(dx,dy) or 1
-        ed.append(((nx*dx+ny*dy)/dd*12-dd*.6+min(L,9)*.5,(mx,my)))
+        ed.append(((nx*dx+ny*dy)/dd*12-dd*.6+min(L,9)*.5-(25 if any(q.contains(Point(mx+nx*.9,my+ny*.9)) for q in near) else 0),(mx,my)))
     if 'face' in sp: fd=sp['face']; front=max(((b[1]-a[1])*fd[0]-(b[0]-a[0])*fd[1],((a[0]+b[0])/2,(a[1]+b[1])/2)) for a,b in zip(co,co[1:]))[1]
     else: fd=(0,0); front=max(ed)[1] if ed else None
+    if ff: front=ff[0]
     parts=[(orient(p),f) for p,f in parts]
     # LiDAR hits overhanging trees: cap parts that would become implausible towers
     zr=lambda p,f:f.z(*p.representative_point().coords[0])-g0; bigp=max(parts,key=lambda q:q[0].area); hb=zr(*bigp); q_=[]
@@ -530,7 +524,7 @@ def building(idx,M,DT,col):
         if shaped or new or cabin: q_.append((p,f)); continue
         rr=p.minimum_rotated_rectangle; c_=np.array(rr.exterior.coords)[:3] if rr.geom_type=='Polygon' else np.zeros((3,2)); wd_=min(np.hypot(*(c_[1]-c_[0])),np.hypot(*(c_[2]-c_[1]))); h_=zr(p,f); cap=None
         if shed and h_>4.6 and area<160: cap=r.uniform(2.5,2.9)
-        elif not shed and p.area<70 and h_>max(6.6,1.35*wd_+1.5) and (p is bigp[0] or h_>hb+1.2): cap=None if main and np.percentile(q_n,10)>2.7 and any(p.buffer(.4).intersection(q).area>1 and q.area>45 for q in near) else min(6.0,2.9 if wd_<4 else 5.7) if p is bigp[0] else min(max(hb,2.8),6.2)
+        elif not shed and p.area<70 and h_>max(6.6,1.35*wd_+1.5) and not(f.kind!='flat' and getattr(f,'raw',9)<.45 and wd_>3.8) and (p is bigp[0] or h_>hb+1.2): cap=None if main and np.percentile(q_n,10)>2.7 and any(p.buffer(.4).intersection(q).area>1 and q.area>45 for q in near) else min(6.0,2.9 if wd_<4 else 5.7) if p is bigp[0] else min(max(hb,2.8),6.2)
         elif not shed and f.kind=='flat' and (h_>9.5 or h_>7 and f.err>1.2) and area<260: cap=6.0
         q_.append((p,Roof('flat',[(0,0,g0+cap)],0)) if cap else (p,f))
     parts=[(orient(p),f) for p0_,f0_ in q_ for p,f in (fix_low(p0_,f0_,g0) if not shed and not shaped and p0_.area>20 else [(p0_,f0_)])]
@@ -555,6 +549,9 @@ def building(idx,M,DT,col):
             oth=[q for q,_ in parts if q is not part]; ng=unary_union([neigh]+[q.buffer(.0) for q in oth])
             ov=0 if area<9 else (.22 if shed or indus else r.choice((.18,.35,.45)))
             ex,regs=emit_roof(M,part,roof,ov,(*((METAL,(.17,.172,.178)) if max(math.hypot(q[0],q[1]) for q in roof.planes)<.2 and not indus and not shed and 'roof' not in sp else (rl,rt)),(.75,.74,.70) if r.random()<.35 and not mod else (.16,.155,.15)),g0,ng)
+            for p,(a,b,c) in valley_faces(part,roof,parts):
+                pts,t=tri(p); s=math.hypot(a,b); k=math.sqrt(1+s*s); dx,dy=a/s,b/s; n=np.array([-a,1,b])/k; o_=part.centroid.coords[0]
+                M.add([P3(x,y,a*x+b*y+c+.13) for x,y in pts],n,[((x-o_[0])*dy-(y-o_[1])*dx,((x-o_[0])*dx+(y-o_[1])*dy)*k) for x,y in pts],rl,rt,t,g0)
             if typ=='chapel': turret(M,part,roof,front,g0)
             if 'solar' in sp: landmarks.solar(M,regs,sp['solar'],g0)
             if main and not indus and typ!='chapel' and roof.kind in('gable','hip') and part.area>45:
@@ -592,11 +589,22 @@ def building(idx,M,DT,col):
             pc=pieces(roof,a,b); top=[(0,roof.z(*a)+par)]+[(t1*L,roof.z(*lerp(a,b,t1))+par) for _,t1 in pc]
             nx,ny=(b[1]-a[1])/L,-(b[0]-a[0])/L; mx,my=(a[0]+b[0])/2,(a[1]+b[1])/2
             free=lambda s,dist=.9:not any(q.contains(Point(a[0]+(b[0]-a[0])*s/L+nx*dist,a[1]+(b[1]-a[1])*s/L+ny*dist)) for q in near) and not any(q is not part and (q.contains(Point(a[0]+(b[0]-a[0])*s/L+nx*.25,a[1]+(b[1]-a[1])*s/L+ny*.25)) or q.contains(Point(a[0]+(b[0]-a[0])*s/L+nx*.08,a[1]+(b[1]-a[1])*s/L+ny*.08))) for q,_ in parts)
+            nearby=lambda s:any(q.contains(Point(a[0]+(b[0]-a[0])*s/L+nx*.9,a[1]+(b[1]-a[1])*s/L+ny*.9)) for q in near)
+            def lowroof(s):
+                h=0
+                for q,f in parts:
+                    if q is part: continue
+                    for e in(.08,.25):
+                        x,y=a[0]+(b[0]-a[0])*s/L+nx*e,a[1]+(b[1]-a[1])*s/L+ny*e
+                        if q.contains(Point(x,y)): h=max(h,f.z(x,y)+(.42 if f.kind=='flat' else .28))
+                return h                                              # top of the lower roof against the wall, 0 = none
+            above=lambda s,z:not nearby(s) and lowroof(s)<z
+            bb_=rd.boundary; q_r=bb_.interpolate(bb_.project(Point(mx,my))); street=((q_r.x-mx)*nx+(q_r.y-my)*ny)>.7*(math.hypot(q_r.x-mx,q_r.y-my) or 1) and rdist<40
             isf=front and math.hypot(mx-front[0],my-front[1])<.2+L/2 and abs((front[0]-a[0])*nx+(front[1]-a[1])*ny)<.6
             eave=min(top[0][1],top[-1][1])-par-g0; peak=max(z for _,z in top)-g0; op=[]
             fl=g0+.12
             mid=free(L/2)
-            if L>1.7 and (mid or (L>4 and not shed and any(free(s) for s in np.linspace(.8,L-.8,max(3,int(L/1.2)))))):
+            if L>1.7 and (mid or (L>4 and not shed and any(free(s) or eave>4.6 and above(s,g0+eave-1.1) for s in np.linspace(.8,L-.8,max(3,int(L/1.2)))))):
                 if cabin:
                     if isf and L>1.8: op=[dict(s0=L/2-.5,s1=L/2+.5,z0=g0+.05,z1=g0+2.15,kind='door',color=(.20,.26,.22))]
                 elif indus: op=big_openings(typ,r,L,isf,eave,free,g0,tint,doorc)
@@ -606,9 +614,9 @@ def building(idx,M,DT,col):
                     elif L>2.4 and eave>2.1 and r.random()<.35: op.append(dict(s0=L/2-.45,s1=L/2+.45,z0=g0+.02,z1=g0+2.0,kind='door',color=doorc))
                     elif L>2.6 and eave>2.1 and r.random()<.45: w=r.uniform(.4,.7); op.append(dict(s0=L/2-w,s1=L/2+w,z0=g0+1.0,z1=g0+min(1.95,eave-.2),kind='win',frame=frame,lit=.9))
                 else:
-                    storeys=max(1,min(4,int((peak+.65)//2.65))); prob=1.01 if isf else .92 if typ=='apt' else .72; shop=typ=='shop' and isf and L>3.6 and mid
+                    storeys=max(1,min(4,int((peak+.65)//2.65))); prob=1.01 if isf or street else .92 if typ=='apt' else .72; shop=typ=='shop' and isf and L>3.6 and mid
                     ts_=[q[0] for q in top]; zs_=[q[1]-par for q in top]; tz=lambda q:float(np.interp(q,ts_,zs_))
-                    bay=r.uniform(2.35,2.95); n=max(1,int((L-.5)//bay)); db=r.randrange(n) if isf and not frontdone and L>3.2 else -1
+                    bay=r.uniform(2.35,2.95); n=max(1,int((L-.5)//bay)); fb_=[i for i in range(n) if free(.25+(i+.5)*(L-.5)/n)]; db=r.choice(fb_) if isf and fb_ and not frontdone and L>2.6 else -1
                     if not isf and r.random()<.28 and n: db=r.randrange(n)
                     gar=-1
                     if isf and db>=0 and n>=3 and r.random()<.45: gar=0 if db!=0 else n-1
@@ -630,7 +638,7 @@ def building(idx,M,DT,col):
                             s=.25+(i+.5)*(L-.5)/n; bw=(L-.5)/n
                             nd_=f==0 and i==db and n==1 and L>3.3            # narrow front: door beside a window
                             if nd_: op.append(dict(s0=.4,s1=1.36,z0=g0+.05,z1=g0+min(2.2,eave-.1),kind='door',color=doorc,light=1)); bw=L-1.7; s=1.6+bw/2
-                            if not free(s) or (shop and f==0): continue
+                            if not (free(s) if f==0 else above(s,z+1.4)) or (shop and f==0): continue
                             if f==0 and i==db and not nd_:
                                 op.append(dict(s0=s-.5,s1=s+.5,z0=g0+.05,z1=g0+min(2.2,eave-.1),kind='door',color=doorc,light=r.random()<.7)); continue
                             if f==0 and i==gar and bw>2.6: op.append(dict(s0=s-1.2,s1=s+1.2,z0=g0+.03,z1=g0+min(2.3,eave-.1),kind='garage',color=r.choice(((.75,.75,.73),(.2,.2,.21),doorc)))); continue
@@ -640,18 +648,22 @@ def building(idx,M,DT,col):
                             z0=z+(.75 if f==0 else .85); 
                             if f==0 and not isf and r.random()<.3 and bw>2.6: z0=z+.02; w=min(2.2,bw-.5)
                             if sp.get('tall'): w=min(1.0+.75*((i*7+f*3)%5==0),bw-.6); z0=z+(.12 if f else .3)
+                            if f: z0=max(z0,lowroof(s-w/2),lowroof(s),lowroof(s+w/2))
                             z1=min(z+2.15,min(tz(s-w/2),tz(s+w/2))-.16)
                             if z1-z0<.62: continue
                             op.append(dict(s0=s-w/2,s1=s+w/2,z0=z0,z1=z1,kind='win',frame=frame,arch=ar,rise=.14,transom=tr and f==0,shutter=(r.choice((0,0,.25,.5,1.0)) if shut and r.random()<.5 else 0),shc=shc,lit=r.random(),lint=lint))
                     if False:      # attic window in the gable
                         k=max(top,key=lambda q:q[1])[0]; z=g0+max(eave+.35,storeys*2.75+.5)
                         if g0+peak-z>2.0: op.append(dict(s0=k-.5,s1=k+.5,z0=z,z1=z+1.15,kind='win',frame=frame,arch=ar,rise=.12,lit=r.random()))
+            if 'front' in sp and L>.8 and free(L/2):
+                o_=own_front(sp,ff,a,b,L,(nx,ny),g0,min(float(np.interp(q,[v[0] for v in top],[v[1] for v in top])) for q in(L*.25,L*.75))-par-g0,M,DT,r.random)
+                if o_ is not None: op=o_
             if 'blank' in O_ and nx*O_['blank'][0]+ny*O_['blank'][1]>.9: op=[]
             if sp.get('bands'):
                 e=np.array([b[0]-a[0],0,a[1]-b[1]]); N=np.array([nx,0,-ny])
                 for z_ in(3.0,3.42,5.75):
                     if z_<eave-.2 and free(L/2): DT.box(P3(a[0],a[1],g0+z_),e,(0,.11,0),N*.02,PAINT,(.72,.69,.62),g0,'YZ')
-            if not shed: op=[o for o in op if free(o['s0']+.1) and free(o['s1']-.1)]
+            if not shed: op=[o for o in op if (above(o['s0']+.1,o['z0']+.01) and above(o['s1']-.1,o['z0']+.01) if o['z0']>g0+2.8 else free(o['s0']+.1) and free(o['s1']-.1))]
             wall(M,DT,a,b,zb,top,fac,tint,op,g0,us); us+=L
             # plinth + gutter as near-field detail
             if main and not indus and L>1.5 and free(L/2,.3) and not any(o['kind']!='win' and o['z0']<g0+.1 for o in op):
@@ -758,6 +770,7 @@ def church(M,DT,col):
     for a,b in zip(TW,TW[1:]+TW[:1]): a,b=m(*a),m(*b); col.append((a[0]-CX,CY-a[1],b[0]-CX,CY-b[1]))
 
 def job(c):
+    OPENINGS.clear()
     (i,j),ids=c; M=Mesh(X0+(i+.5)*CELL-CX,CY-(Y1-(j+.5)*CELL)); DT=Mesh(M.ox,M.oz); col=[]; np_=0; bad=0
     for k in ids:
         if k==-1: church(M,DT,col); continue
@@ -768,7 +781,7 @@ def job(c):
             bad+=1
             if bad<3: import traceback; traceback.print_exc()
     a,b=M.bytes(),DT.bytes(); open(OUT+f'b_{i}_{j}.bin','wb').write(struct.pack('<4I',len(M.v),len(M.i),len(DT.v),len(DT.i))+a[0]+a[1]+b[0]+b[1])
-    return (i,j,round(M.ox,2),round(M.oz,2)),len(M.i)//3,len(DT.i)//3,col,np_,bad
+    return (i,j,round(M.ox,2),round(M.oz,2)),len(M.i)//3,len(DT.i)//3,col,np_,bad,list(OPENINGS)
 landmarks.__dict__.update({k:v for k,v in globals().items() if not k.startswith('__') and k not in landmarks.__dict__})
 if __name__=='__main__':
     F=[]; ch=Polygon([(CX-3,CY-8),(CX+27,CY+3),(CX+20,CY+9),(CX-3,CY)])
@@ -790,4 +803,5 @@ if __name__=='__main__':
     if len(sys.argv)>1: it=[q for q in it if q[0]==c0]
     with Pool(7,init) as p: res=p.map(job,it,chunksize=1)
     json.dump([r[0] for r in res],open(OUT+'cells.json','w')); np.array([c for r in res for c in r[3]],'<f4').tofile(OUT+'colliders.bin')
+    op=[o for r in res for o in r[6]]; pickle.dump(op,open(W_+'openings.pkl','wb')); print('openings',{k:sum(o[0]==k for o in op) for k in{o[0] for o in op}})
     print('cells',len(res),'base tris',sum(r[1] for r in res),'detail tris',sum(r[2] for r in res),'parts',sum(r[4] for r in res),'failed',sum(r[5] for r in res))
