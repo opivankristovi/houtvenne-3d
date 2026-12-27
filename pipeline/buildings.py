@@ -3,7 +3,7 @@ import os, sys, pickle, math, random, struct, colorsys
 from multiprocessing import Pool
 from common import *
 from btypes import OV, classify
-import landmarks, roofs
+import landmarks, streetfronts, roofs
 import mapbox_earcut as earcut
 from shapely.geometry import shape, Polygon, LineString, Point, box, MultiPolygon
 from shapely.ops import unary_union, split
@@ -164,9 +164,10 @@ def wall(M,DT,a,b,zb,top,layer,tint,opens,g0,ustart=0,thick=.13):
             inner=hp.buffer(-f,join_style=2); fr=hp.difference(inner)
             bars=[]
             if o.get('arch')!=2:
-                nb=0 if big<1.0 else 1 if big<2.0 else 2
+                nb=o.get('bars',0 if big<1.0 else 1 if big<2.0 else 2)
                 for i in range(nb): x=s0+big*(i+1)/(nb+1); bars.append(box(x-.045,z0,x+.045,z1))
                 if o.get('transom'): bars.append(box(s0,z1-.45,s1,z1-.39))
+                for z_ in o.get('rails',()): bars.append(box(s0,z0+z_-.035,s1,z0+z_+.035))
             if bars: fr=fr.union(unary_union(bars).intersection(hp))
             for p in polys(fr):
                 pp,tt=tri(p); DT.add([at(s,z,dp+.045) for s,z in pp],N,[(s,z) for s,z in pp],PAINT,fc,tt,g0)
@@ -336,7 +337,7 @@ def public_openings(typ,DT,a,b,L,nr,fd,isf,flat,eave,peak,top,par,free,g0,frame,
             for i in range(n):
                 s=(i+.5)*L/n
                 if two and i==1: op.append(dict(s0=s-.52,s1=s+.52,z0=g0+.05,z1=g0+2.75,kind='door',color=(.27,.30,.31),light=1))
-                else: W(s,w,.95,3.05,arch=1,rise=.2,transom=1)
+                else: W(s,w,.95,3.05,arch=1,rise=.2,transom=1,**({} if two or flat else dict(s0=s-.95,s1=s+.95,bars=2,rails=(.66,))))
                 if two: W(s,1.12,4.15,5.95,arch=1,rise=.16)
             if not two:
                 for i in range(n+1): s=min(max(i*L/n,.2),L-.2); DT.box(q0(s-.2,-.2),e*.4,(0,hi-.35,0),N*.075,fac,tint,g0,'xXYZ')
@@ -680,7 +681,7 @@ def church(M,DT,col):
     random.seed(1); ax=(.938,.347); O=(CX+.18,CY-.16)
     def m(s,t): return (O[0]+ax[0]*s-ax[1]*t,O[1]+ax[1]*s+ax[0]*t)
     g0=ground(*m(5,-14)); zb=g0-.4; BR=(BRICK_R,(.47,.43,.41)); LS=(PLASTER,(.62,.56,.44)); SL=(SLATE,(.15,.165,.19),(.3,.3,.3))
-    def gl(w): return dict(kind='win',glass=LEADED,arch=2,rise=w*.95,frame=(.55,.5,.4),depth=.28,sill=1)
+    def gl(w): return dict(kind='win',glass=LEADED,arch=1,rise=w*.5,frame=(.72,.70,.64),depth=.28,sill=1,bars=0)
     def block(pts,top,wins,layer=BR,base=zb):
         """pts CCW (s,t); top fn(x,y)->z or const; wins {edge:[(centre,width,z0,z1)]}"""
         for i in range(len(pts)):
@@ -689,16 +690,34 @@ def church(M,DT,col):
             wall(M,M,a,b,base,T,layer[0],layer[1],ops,g0)
             for c,w,z0,z1,o in wins.get(i,[]):       # limestone surround
                 if o is None or o.get('sur'):
-                    d=((b[0]-a[0])/L,(b[1]-a[1])/L); N=np.array([d[1],0,d[0]]); k=10; rise=w*.95; W2=w+.44
-                    A=[(c-W2/2,z0),(c-w/2,z0)]; inn=[(c-w/2,z0)]+[(c-w/2+w*q/k,z1-rise+rise*(1-abs(2*q/k-1)**1.6)) for q in range(k+1)]+[(c+w/2,z0)]
-                    out=[(c-W2/2,z0)]+[(c-W2/2+W2*q/k,z1-rise+(rise+.24)*(1-abs(2*q/k-1)**1.6)) for q in range(k+1)]+[(c+W2/2,z0)]
+                    d=((b[0]-a[0])/L,(b[1]-a[1])/L); N=np.array([d[1],0,d[0]]); k=14; rise=w*.5; W2=w+.44
+                    A=[(c-W2/2,z0),(c-w/2,z0)]; inn=[(c-w/2,z0)]+[(c-w/2+w*q/k,z1-rise+rise*math.sin(math.pi*q/k)**.62) for q in range(k+1)]+[(c+w/2,z0)]
+                    out=[(c-W2/2,z0)]+[(c-W2/2+W2*q/k,z1-rise+(rise+.22)*math.sin(math.pi*q/k)**.62) for q in range(k+1)]+[(c+W2/2,z0)]
                     at=lambda s,z:tuple(np.array(P3(a[0]+d[0]*s,a[1]+d[1]*s,g0+z))+N*.045)
-                    for q in range(len(inn)-1): M.quad(at(*out[q+1]),at(*out[q]),at(*inn[q]),at(*inn[q+1]),LS[0],LS[1],g0)
-    def band(pts,z,h=.22,out=.07,skip=()):
+                    for q in range(len(inn)-1): M.quad(at(*out[q+1]),at(*out[q]),at(*inn[q]),at(*inn[q+1]),BR[0],(.40,.33,.30),g0)
+                    if o is None and w>=.9:                                                # stone tracery: three lights under roundels
+                        tr=lambda s,z:tuple(np.array(P3(a[0]+d[0]*s,a[1]+d[1]*s,g0+z))-N*.17); TC=(PAINT,(.70,.67,.60)); zs=z1-rise-.12*w; b_=.05 if w<1.6 else .07
+                        def ln(p,q_): e=np.array(q_)-np.array(p); e=e/np.linalg.norm(e); n_=(-e[1]*b_,e[0]*b_); M.quad(tr(p[0]-n_[0],p[1]-n_[1]),tr(q_[0]-n_[0],q_[1]-n_[1]),tr(q_[0]+n_[0],q_[1]+n_[1]),tr(p[0]+n_[0],p[1]+n_[1]),*TC,g0)
+                        cir=lambda x,z,r_,n=12:[ln((x+r_*math.cos(2*math.pi*(i_+1)/n),z+r_*math.sin(2*math.pi*(i_+1)/n))[::1],(x+r_*math.cos(2*math.pi*i_/n),z+r_*math.sin(2*math.pi*i_/n))) for i_ in range(n)]
+                        L3=3 if w>=1.3 else 2
+                        for j in range(1,L3): x=c-w/2+w*j/L3; ln((x,z0),(x,zs))
+                        for j in range(L3):
+                            x,r_=c-w/2+w*(j+.5)/L3,w/L3/2
+                            for i_ in range(6): ln((x+r_*math.cos(math.pi*(i_+1)/6),zs+r_*math.sin(math.pi*(i_+1)/6)),(x+r_*math.cos(math.pi*i_/6),zs+r_*math.sin(math.pi*i_/6)))
+                        cir(c,z1-w*.26,w*.17)
+                        if L3==3: cir(c-w*.27,z1-w*.44,w*.09); cir(c+w*.27,z1-w*.44,w*.09)
+    def band(pts,z,h=.22,out=.07,skip=(),mt=None):
         for i in range(len(pts)):
             if i in skip: continue
             a,b=m(*pts[i]),m(*pts[(i+1)%len(pts)]); L=math.hypot(b[0]-a[0],b[1]-a[1]); d=((b[0]-a[0])/L,(b[1]-a[1])/L); N=np.array([d[1],0,d[0]])
-            M.box(P3(a[0]-d[0]*out,a[1]-d[1]*out,g0+z),np.array([d[0],0,-d[1]])*(L+2*out),(0,h,0),N*out,LS[0],LS[1],g0)
+            M.box(P3(a[0]-d[0]*out,a[1]-d[1]*out,g0+z),np.array([d[0],0,-d[1]])*(L+2*out),(0,h,0),N*out,*(mt or LS),g0)
+    def frieze(pts,edges,z,step=.42,strips=()):
+        """row of small brick arches under the eaves, pilaster strips with stone caps at the given places"""
+        for i in edges:
+            a,b=m(*pts[i]),m(*pts[(i+1)%len(pts)]); L=math.hypot(b[0]-a[0],b[1]-a[1]); d=((b[0]-a[0])/L,(b[1]-a[1])/L); N=np.array([d[1],0,d[0]]); e=np.array([d[0],0,-d[1]]); P_=lambda s,z_:P3(a[0]+d[0]*s,a[1]+d[1]*s,g0+z_); n=int(L/step)
+            M.box(P_(0,z),e*L,(0,.42,0),N*.12,BR[0],BR[1],g0,'xXyYZ')
+            for q in range(n): M.box(P_((q+.5)*L/n-.09,z-.26),e*.18,(0,.27,0),N*.10,BR[0],BR[1],g0,'xXyZ')
+            for s in(strips.get(i,()) if strips else ()): M.box(P_(s-.32,-.4),e*.64,(0,z+.35,0),N*.36,BR[0],BR[1],g0,'xXYZ'); M.box(P_(s-.38,z-.08),e*.76,(0,.14,0),N*.44,LS[0],LS[1],g0,'xXyYZ')
     def roofg(poly,planes,ov=.35):
         emit_roof(M,Polygon([m(*p) for p in poly]),Roof('gable',planes,0),ov,SL,g0,None)
     def plane(ds,dt,s0,t0,z0):  # z = z0 + ds*(s-s0)+dt*(t-t0)
@@ -708,14 +727,17 @@ def church(M,DT,col):
     c=-5.25
     # nave
     nave=[(-3.9,-10.9),(12.2,-10.9),(12.2,.4),(-3.9,.4)]; NP=[plane(0,1.0,0,-10.9,6.9),plane(0,-1.0,0,.4,6.9)]
-    w=[(x,1.35,2.2,5.9,None) for x in(4.7,8.4,12.1)]; block(nave,gab(NP),{0:[(q+1.4,a,b,d,e) for q,a,b,d,e in w],2:[(16.1-q-1.4,a,b,d,e) for q,a,b,d,e in w]}); roofg(nave,NP)
+    w=[(x,2.05,2.1,5.55,None) for x in(4.7,8.4,12.1)]; block(nave,gab(NP),{0:[(q+1.4,a,b,d,e) for q,a,b,d,e in w],2:[(16.1-q-1.4,a,b,d,e) for q,a,b,d,e in w]}); roofg(nave,NP)
+    PLN=(BRICK_R,(.36,.31,.30)); band(nave,-.4,1.3,.09,(1,3),PLN); frieze(nave,(0,2),6.35,strips={0:(4.55,7.95,11.65),2:(4.45,8.15,11.55)})
+    a,b=m(-3.9,-8.9),m(-3.9,-10.1); d=((b[0]-a[0])/1.2,(b[1]-a[1])/1.2); N=np.array([d[1],0,d[0]]); f=lambda s,z,o:tuple(np.array(P3(a[0]+d[0]*s,a[1]+d[1]*s,g0+z))+N*o)      # niche with statue beside the tower
+    M.quad(f(.2,2.5,.02),f(1.0,2.5,.02),f(1.0,4.3,.02),f(.2,4.3,.02),BRICK_R,(.25,.20,.18),g0); M.box(f(.15,2.3,0),np.array(f(1.05,2.3,0))-np.array(f(.15,2.3,0)),(0,.2,0),N*.3,LS[0],LS[1],g0); M.box(f(.42,2.5,.03),np.array(f(.78,2.5,0))-np.array(f(.42,2.5,0)),(0,1.1,0),N*.2,LS[0],LS[1],g0); M.box(f(.51,3.6,.05),np.array(f(.69,2.5,0))-np.array(f(.51,2.5,0)),(0,.26,0),N*.17,LS[0],LS[1],g0); M.box(f(.15,4.3,0),np.array(f(1.05,2.3,0))-np.array(f(.15,2.3,0)),(0,.16,0),N*.1,LS[0],LS[1],g0)
     # transept
     tr=[(12.0,-13.5),(23.4,-13.5),(23.4,3.1),(12.0,3.1)]; TP=[plane(1.0,0,12,0,7.1),plane(-1.0,0,23.4,0,7.1)]
-    block(tr,gab(TP),{0:[(5.7,2.2,2.6,8.4,None),(2.1,1.0,2.4,5.4,None),(9.3,1.0,2.4,5.4,None)],2:[(5.7,2.2,2.6,8.4,None),(2.1,1.0,2.4,5.4,None),(9.3,1.0,2.4,5.4,None)]}); roofg(tr,TP,.3)
+    block(tr,gab(TP),{0:[(5.7,3.0,2.3,7.6,None),(2.1,1.0,2.4,5.4,None),(9.3,1.0,2.4,5.4,None)],2:[(5.7,3.0,2.3,7.6,None),(2.1,1.0,2.4,5.4,None),(9.3,1.0,2.4,5.4,None)]}); roofg(tr,TP,.3); band(tr,-.4,1.3,.09,(1,3),PLN)
     # choir + apse
     ch=[(23.3,-9.0),(26.7,-9.0),(29.6,-7.1),(29.6,-3.4),(26.7,-1.5),(23.3,-1.5)]
     CP=[plane(0,1.12,0,-9,7.1),plane(0,-1.12,0,-1.5,7.1),plane(-1.1,0,29.6,0,7.1),plane(-.62,.94,28.15,-8.05,7.1),plane(-.62,-.94,28.15,-2.45,7.1)]
-    k={i:[(l/2,1.15,2.6,6.4,None)] for i,l in((0,3.4),(1,3.47),(2,3.7),(3,3.47),(4,3.4))}; block(ch,lambda a,b,L:[(0,g0+7.1),(L,g0+7.1)],k); roofg(ch,CP,.35)
+    k={i:[(l/2,1.15,2.6,6.4,None)] for i,l in((0,3.4),(1,3.47),(2,3.7),(3,3.47),(4,3.4))}; block(ch,lambda a,b,L:[(0,g0+7.1),(L,g0+7.1)],k); roofg(ch,CP,.35); band(ch,-.4,1.3,.09,(5,),PLN); frieze(ch,range(5),6.55)
     # crossing turret
     x,y=m(17.7,c); z=g0+12.4
     def pyr(cx_,cy_,rad,z0,z1,n,rot,sty,r1=0.0):
@@ -776,13 +798,16 @@ def job(c):
         if k==-1: church(M,DT,col); continue
         try:
             if k<-1: landmarks.SITES[k][1](M,DT,col); np_+=1
-            else: np_+=building(k,M,DT,col)
+            else:
+                np_+=building(k,M,DT,col); f_=streetfronts.PROPS.get(C.feats[k][2])
+                if f_: f_(M,DT,col)
         except Exception as e:
             bad+=1
             if bad<3: import traceback; traceback.print_exc()
     a,b=M.bytes(),DT.bytes(); open(OUT+f'b_{i}_{j}.bin','wb').write(struct.pack('<4I',len(M.v),len(M.i),len(DT.v),len(DT.i))+a[0]+a[1]+b[0]+b[1])
     return (i,j,round(M.ox,2),round(M.oz,2)),len(M.i)//3,len(DT.i)//3,col,np_,bad,list(OPENINGS)
 landmarks.__dict__.update({k:v for k,v in globals().items() if not k.startswith('__') and k not in landmarks.__dict__})
+streetfronts.__dict__.update({k:v for k,v in landmarks.__dict__.items() if not k.startswith('__') and k not in streetfronts.__dict__}); landmarks.BUILD.update(streetfronts.FRONTS)
 if __name__=='__main__':
     F=[]; ch=Polygon([(CX-3,CY-8),(CX+27,CY+3),(CX+20,CY+9),(CX-3,CY)])
     for l in('GBG','GBA'):

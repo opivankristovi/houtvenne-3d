@@ -30,7 +30,10 @@ SX,SY=np.meshgrid(np.linspace(-1.05,1.05,6),np.linspace(-2.5,2.5,11))
 land,_=pickle.load(open(W_+'osm.pkl','rb')); PK=np.asarray(raster_polys([g for k,g,d in land if k=='parking' and g.area>40]))>0
 AX=np.asarray(raster_polys([g.buffer(3.2) for g,p in segs if nm_(p)]))>0
 lot=(((K==3)|(K==5)|(K==0))&PK&~AX)&~nd.binary_dilation(bld|(pt>0),iterations=1)
+from streetfronts import NOCAR, spot
+NC_=[(*spot(F_,s,t),r) for F_,s,t,r in NOCAR]                            # keep the view of the pinned places open
 def fits(x,y,d,free=free):
+    if any(math.hypot(x-CX-a,CY-y-b)<r for a,b,r in NC_): return False
     e=x+SX*-d[1]+SY*d[0]; n=y+SX*d[0]+SY*d[1]; i=((e-X0)*2).astype(int); j=((Y1-n)*2).astype(int)
     return i.min()>=8 and j.min()>=8 and i.max()<W-8 and j.max()<H-8 and free[j,i].mean()>.975
 def blocks(x,y,d,q):

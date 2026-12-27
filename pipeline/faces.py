@@ -111,6 +111,9 @@ if os.path.exists(W_+'btypes.pkl'):
         if best: a,b=[Point(p) for p in best[1].coords]; pr=lambda p:q.exterior.interpolate(q.exterior.project(p)); fc.append(unary_union([a,b,pr(a),pr(b)]).convex_hull.buffer(.4))
     fc.append(unary_union([g for g,_,o,_ in F if ty.get(o)=='school']).convex_hull)
     fc.append(Polygon([(CX+x,CY-z) for x,z in((-103,80),(-84,61),(-69,70),(-90,95))]))
+    from streetfronts import PAVED, quad                       # forecourts of the pinned places, up to the carriageway
+    rd=[f for f,k,_ in out if k in('road','red')]; rt_=STRtree(rd)
+    for F_,*q in PAVED: p=Polygon([(CX+x,CY-z) for x,z in quad(F_,*q)]); p=p.difference(unary_union([rd[i] for i in rt_.query(p)])); fc+=[k for k in(p.geoms if hasattr(p,'geoms') else [p]) if k.geom_type=='Polygon' and k.area>1]
     out+=[(f,'pave',None) for f in fc if f.geom_type=='Polygon']; print('forecourts',len(fc))
 print(collections.Counter(k for _,k,_ in out), 'extra',len(extra))
 pickle.dump(out,open(W_+'faces.pkl','wb'))

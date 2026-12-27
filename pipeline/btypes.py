@@ -23,7 +23,7 @@ OV={
     secs=[(SCH,(-20,30,8.25,23.5),('flat',7.65)),(SCH,(-20,30,23.5,60),('flat',4.8))]),
  7451937:dict(typ='school',fac=BRICK_R,frame=GREY,mod=0), 318556:dict(typ='school',fac=BRICK_R,frame=GREY,mod=0),
  4118531:dict(typ='civic',secs=[(HALL,(-2,40,-2,6.4),('t',(0,3.75),(6.4,4.35))),(HALL,(7.2,40,6.4,24.7),('t',(6.4,5.6),(16.2,6.55),(24.7,5.7))),(HALL,(-2,7.2,6.4,24.7),('s',(2.2,3.85),(7.2,4.4)))],rest=3.95,fac=BRICK_R,frame=WH,mod=0,face=(.72,-.69)),
- 7805682:dict(fac=BRICK_B,frame=DK,typ='house'),
+ 7805682:dict(fac=BRICK_B,frame=DK,typ='house'), 5282091:dict(typ='hall',fac=PLASTER,tint=(.62,.61,.57),frame=DK,mod=1),
  4118748:dict(typ='apt',fac=BRICK_B,frame=WH,mod=0,gable=(5.6,10.4)), 4118747:dict(typ='shop',hip=(5.6,8.4),fac=BRICK_R,frame=WH,fascia=(.03,.09,.42)),
  7743407:dict(NEWRED,gable=(5.9,9.4)),6013079:dict(NEWRED,gable=(5.9,9.6)),5250589:dict(NEWRED,secs=[(((63.53,42.81),(.3602,-.9329)),(4.2,30,-3,30),('s',(4.2,5.9),(11.2,10.7),(17,6.1)))],rest=3.2),4118704:dict(fac=PLASTER,typ='apt',mod=0),5250830:dict(fac=BRICK_B,typ='apt'),
  7036718:NEWWHITE,7036719:NEWWHITE,7036717:NEWWHITE,6013132:NEWWHITE,

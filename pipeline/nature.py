@@ -124,7 +124,10 @@ q=rng.uniform((X0-1100,Y0-1100),(X1+1100,Y1+1100),(90000,2)); ds=np.maximum(np.m
 hr=(np.abs((q[:,0]*.83+q[:,1]*.55)%310-155)<4)|(np.abs((q[:,1]*.83-q[:,0]*.55)%270-135)<4)
 q=q[(ds>6)&((v_>.55)|(hr&(v_>-.9)))]; m_=len(q); kk=np.where(rng.random(m_)<.3,1,0); h_=rng.uniform(9,21,m_); T_=np.vstack([T_,np.c_[q[:,0]-CX,gy(q[:,0],q[:,1]),CY-q[:,1],h_,np.clip(h_*.24,2,5),kk].astype('<f4')]); print('horizon trees',m_)
 from btypes import CLEAR, GROWN
+from streetfronts import GREEN
+HG_,TG_,CG_=GREEN(); CLEAR=CLEAR+CG_; GROWN=GROWN+TG_
 clr=lambda A:A[np.all([np.hypot(A[:,0]-x,A[:,2]-z)>r for x,z,r in CLEAR],0)]; T_,S_=clr(T_),clr(S_)
+S_=np.vstack([S_]+[hrows(hedges.blocks([(np.array((x0+CX,CY-z0)),np.array((x1+CX,CY-z1)),[h],1)],None,w=w,lim=(h,h))) for x0,z0,x1,z1,h,w in HG_]).astype('<f4')
 T_=np.vstack([T_,np.array([[x,G(x+CX,CY-z),z,h_,r_,k_] for x,z,h_,r_,k_ in GROWN],'<f4')])
 S_=S_[waydist(S_[:,0]+CX,CY-S_[:,2])[0]>=1.2]                                   # no bushes on the centreline of a way
 print('shrubs',len(S_)); T_.tofile(OUT+'trees.bin'); S_.tofile(OUT+'shrubs.bin')
