@@ -975,5 +975,9 @@ FLAT=[([(1323,1523.1),(1448.7,1490.4),(1467.5,1562.3),(1341.8,1595.1)],9.0)]    
 NOPROP=[(1380.3,1208.2),(1734.1,1133.3),(1655.0,1053.3),(1734.7,1159.0),(1865.0,1212.3)]          # mapped cycle stands and a litter bin that the street pictures do not show
 # Stationsstraat: pavements on both sides of the asphalt, a red cycle strip along the north kerb as far as the clinkers begin
 KIND=[(1514.2,1058.2,'pave'),(1511.4,1067.7,'pave')]
+# Kapelleweg: concrete slabs, a grass strip with a ditch, then the asphalt cycle path on the old railway bed. The land register draws strip and path as one paved face.
+KIND+=[(x,z,'verge') for x,z in((1217,1090),(1215,1078),(1197,989),(1149,737),(1145,695),(1140,515))]
+PATHS=[([(1219,1097),(1218,1093),(1216,1082),(1197,989),(1179,898),(1156,774),(1148,731),(1145,693),(1142,655),(1141,613),(1140,510),(1139,503)],2.6,'road'),([(1197,989),(1209,987)],2.0,'road')]
 RED=[(1514.2,1058.2,1514.7,1062.4,2.3),(1411.0,1071.4,1411.7,1075.6,2.3),(1383.3,1075.0,1384.0,1079.2,2.3),(1351.3,1077.4,1352.0,1083.4,2.3),(1335.7,1081.2,1336.3,1085.4,2.3),(1288.2,1087.1,1289.0,1091.6,2.3)]
+SLABS=['Kapelleweg']                                                    # concrete over its whole length, tagged only 'paved'
 CENTRE=['Ramselsesteenweg','Houtvensesteenweg','Begijnendijksesteenweg','Hoevenstraat']      # the other through roads have no centre line

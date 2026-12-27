@@ -137,7 +137,7 @@ print('shrubs',len(S_)); T_.tofile(OUT+'trees.bin'); S_.tofile(OUT+'shrubs.bin')
 segs=[(shape(f['geometry']),f['properties']) for f in grb('Wegsegment')]; road=unary_union([f.buffer(.01) for f,k,_ in faces if k=='road']); rp=[p for p in polys(road)]; rt=STRtree(rp)
 name=lambda p:next((v for v in(p['LSTRNM'],p['RSTRNM']) if v and v!='nvt'),None)
 CONC={'Vennekensstraat','Strokapelstraat','Harmoniestraat','Provinciebaan','Langestraat','Houtvensesteenweg'}
-if not HOME: CONC=set(HAND('CONC',None) or street_names(lambda d:d.get('surface')=='concrete')); print('concrete streets',CONC)
+if not HOME: CONC=set(HAND('CONC',None) or street_names(lambda d:d.get('surface')=='concrete'))|set(HAND('SLABS')); print('concrete streets',CONC)
 cells={}
 def cell(x,y):
     k=(int((x-X0)//CELL),int((Y1-y)//CELL))
@@ -234,6 +234,7 @@ for f in grb('WRL'):
         for s_ in(-.7535,.7535): obox(M,a[0]+nv[0]*s_+d[0]*.3,a[1]+nv[1]*s_+d[1]*.3,z+(.32 if K_!=5 else -.11),d,.64,.15,.07,PAINT,(.30,.22,.17))
 # ---- poles and wires
 WIRED=CONC|{'Schoolstraat','Hanestraatje','Hoogzand','Mussenstraat'}-{'Mussenstraat'} if HOME else set(HAND('WIRED',CONC)); P_=[]; grp=collections.defaultdict(list)
+WAYS=[LineString([(CX+a,CY-b) for a,b in p]) for p,w,k in HAND('PATHS')]                  # lamps along a path of its own carry no wires
 BP=[f[0] for f in feats]; bt=STRtree(BP); moved=isles=0
 for f in grb('WPI'):
     if f['properties']['LBLTYPE']!='paal': continue
@@ -247,7 +248,7 @@ for f in grb('WPI'):
         if rdD[j,i]<1.7:
             tx,ty=X0+(rdI[j,i]+.5)*RES,Y1-(rdJ[j,i]+.5)*RES; l=math.hypot(tx-x,ty-y) or 1; ox,oy=float(tx+(tx-x)/l*.3),float(ty+(ty-y)/l*.3); x,y=(float(tx),float(ty)) if K[at(ox,oy)]==5 else (ox,oy); moved+=1
         else: island=True
-    dist,d,q,p,t=road_at(x,y); nm=name(p); L=math.hypot(q[0]-x,q[1]-y) or 1; to=((q[0]-x)/L,(q[1]-y)/L); w=nm in WIRED; side=1 if d[0]*(y-q[1])-d[1]*(x-q[0])>0 else -1
+    dist,d,q,p,t=road_at(x,y); nm=name(p); L=math.hypot(q[0]-x,q[1]-y) or 1; to=((q[0]-x)/L,(q[1]-y)/L); w=nm in WIRED and not any(q_.distance(Point(x,y))<4 for q_ in WAYS); side=1 if d[0]*(y-q[1])-d[1]*(x-q[0])>0 else -1
     k=len(P_); P_.append([x-CX,G(x,y),CY-y,1 if w else 0,math.atan2(to[0],to[1])]); 
     if island: obox(cell(x,y)[0],x,y,G(x,y)-.05,d,2.5,.17,1.2,CONCRETE,(.42,.41,.39)); P_[k][1]+=.12; isles+=1
     if w: grp[nm].append(k)

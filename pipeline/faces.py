@@ -101,6 +101,7 @@ if not HOME:                                                                # st
     for x,z,x1,z1,w in HAND('RED'):                                         # red cycle strip, w wide, on the pavement at x,z along the carriageway at x1,z1
         i=at_(x,z); f,_,c=out[i]; b=out[at_(x1,z1)][0].buffer(w); ps=lambda g:[q for q in getattr(g,'geoms',[g]) if q.geom_type=='Polygon' and q.area>.3]
         out[i:i+1]=[(q,'red',c) for q in ps(f.intersection(b))]+[(q,'pave',c) for q in ps(f.difference(b))]
+    for pts,w,k in HAND('PATHS'): out.append((LineString([(CX+x,CY-z) for x,z in pts]).buffer(w/2,cap_style=2),k,None))     # a path the land register does not draw apart from its verge
 # paved forecourts of shops and public buildings, the school yard and the hall's car park (gardens in the land register)
 if os.path.exists(W_+'btypes.pkl'):
     ty=pickle.load(open(W_+'btypes.pkl','rb')); F=pickle.load(open(W_+'bfeats.pkl','rb')); hard=[f for f,k,_ in out if k in('road','pave')]; ht2=STRtree(hard); fc=[]

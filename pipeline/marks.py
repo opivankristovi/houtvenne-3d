@@ -24,6 +24,7 @@ def draw(strip_quad,tri,width,segs,name,conc,inside,osm,nodes,K):
             if len(r)>1: ways.append((LineString([nodes[i] for i in r]),d,r))
     cars=[(g,d) for g,d,r in ways if d['highway'] in CARS]; ct=STRtree([g for g,_ in cars])
     def concrete(p,nm):                          # the OSM surface tag where there is one, else the hand list of concrete streets
+        if nm in HAND('SLABS'): return True       # named by hand for this village
         P=Point(p); i=ct.nearest(P); s=cars[i][1].get('surface') if cars[i][0].distance(P)<7 else None
         return s.startswith('concrete') if s else nm in conc
     def at(p): return K[min(H-1,max(0,int((Y1-p[1])/RES))),min(W-1,max(0,int((p[0]-X0)/RES)))]

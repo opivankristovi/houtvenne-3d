@@ -97,9 +97,11 @@ l_=clean.max(2,keepdims=True); clean*=np.where(l_>.36,(.36+(l_-.36)*.25)/np.maxi
 # lift: aerial greens are dark + cold (morning haze); neutral grade so the renderer gets plausible albedo
 clean=clean*np.array([1.22,1.22,1.16],np.float32)
 # carriageway material from the OSM surface tag: the terrain shader tells asphalt from concrete by the tone
+for g,d in hws:
+    if d.get('name') in HAND('SLABS'): d['surface']='concrete'                 # a street named by hand wins over its tag
 tagged=lambda *s:(np.asarray(raster_polys([g.buffer(4.5,cap_style=2) for g,d in hws if d.get('surface') in s and d['highway'] in('residential','unclassified','tertiary','secondary','service','living_street')]))>0)&(K==5)
 rest=np.asarray(raster_polys([g.buffer(3,cap_style=2) for g,d in hws if d.get('surface')!='asphalt' and d['highway'] in('residential','unclassified','tertiary','secondary')]))>0
-asph=tagged('asphalt')&~rest; conc=tagged('concrete')&~asph; del rest        # at a junction the road that is crossed keeps its own surface
+asph=tagged('asphalt')&~rest; asph|=(np.asarray(raster_polys([LineString([(CX+x,CY-z) for x,z in p]).buffer(w/2,cap_style=2) for p,w,k in HAND('PATHS') if k=='road']))>0)&(K==5); conc=tagged('concrete')&~asph; del rest        # at a junction the road that is crossed keeps its own surface
 l_=clean@np.array([.3,.6,.1],np.float32)
 k_=np.where(asph,np.clip(.14/np.maximum(l_,.03),.2,1.6),np.where(conc,np.maximum(.29/np.maximum(l_,.03),1),1)).astype(np.float32)
 clean*=nd.gaussian_filter(k_,.8)[...,None]; del l_,k_; log('clean')
