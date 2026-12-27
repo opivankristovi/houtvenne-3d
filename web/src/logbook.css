@@ -18,6 +18,7 @@
 .hv-book-head h2 { font-size: 26px; font-weight: 300; line-height: 1.2; }
 .hv-book-rank { color: var(--hv-dim); }
 .hv-book-tabs { margin: 0 26px 12px; }
+.hv-villages { grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); margin: 0 0 14px; border-radius: 22px; }
 .hv-book-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: 4px 26px 24px; border-top: 1px solid var(--hv-line); outline: none; scrollbar-color: rgba(243, 239, 228, 0.3) transparent; }
 .hv .hv-goals { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 28px; list-style: none; }
 .hv-goals li { display: flex; align-items: flex-start; gap: 14px; padding: 10px 0; }

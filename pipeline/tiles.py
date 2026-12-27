@@ -38,4 +38,4 @@ def job(ij):
     cut(alb,3).save(OUT+f'alb_{i}_{j}.jpg',quality=88,subsampling=0)
     Image.fromarray(A).save(OUT+f'ma_{i}_{j}.png'); Image.fromarray(np.dstack([tr,np.asarray(cut(de,1)),np.asarray(cut(wi,1))])).save(OUT+f'mb_{i}_{j}.png')
 if __name__=='__main__':
-    with Pool(6) as p: p.map(job,[(i,j) for i in range(5) for j in range(9)],chunksize=1)
+    with Pool(6) as p: p.map(job,[(i,j) for i in range((WM+TS-1)//TS) for j in range((HM+TS-1)//TS)],chunksize=1)

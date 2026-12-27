@@ -16,7 +16,7 @@ for q_ in ET.parse(R+'osm.xml').getroot().iter('node'):                         
     if any(t.get('k')=='highway' and t.get('v')=='crossing' for t in q_.findall('tag')) and q_.get('id') in XN:
         x_,y_=XN[q_.get('id')]; a_,b_=int((x_-X0)*2),int((Y1-y_)*2); free[max(b_-18,0):b_+18,max(a_-18,0):a_+18]=False
           # drives too
-ty=pickle.load(open(W_+'btypes.pkl','rb')); sch=unary_union([f[0] for f in feats if ty.get(f[2])=='school']).convex_hull; free&=~(np.asarray(raster_polys([sch.buffer(1)]))>0)   # no cars in the playground
+ty=pickle.load(open(W_+'btypes.pkl','rb')); sch=unary_union([f[0].buffer(0 if HOME else 15) for f in feats if ty.get(f[2])=='school']); sch=[sch.convex_hull.buffer(1)] if HOME else [q.convex_hull.buffer(-14) for q in(sch.geoms if hasattr(sch,'geoms') else [sch])]; free&=~(np.asarray(raster_polys(sch))>0)   # no cars in the playground
 pt=np.zeros_like(free); T=np.fromfile(OUT+'trees.bin','<f4').reshape(-1,6); S=np.fromfile(OUT+'shrubs.bin','<f4').reshape(-1,6)
 for A in (T[:,[0,2]],S[:,[0,2]],np.array(meta['poles'])[:,[0,2]]):
     i=((A[:,0]+CX-X0)*2).astype(int); j=((A[:,1]+Y1-CY)*2).astype(int); ok=(i>=0)&(j>=0)&(i<W)&(j<H); pt[j[ok],i[ok]]=1
@@ -31,11 +31,12 @@ land,_=pickle.load(open(W_+'osm.pkl','rb')); PK=np.asarray(raster_polys([g for k
 AX=np.asarray(raster_polys([g.buffer(3.2) for g,p in segs if nm_(p)]))>0
 lot=(((K==3)|(K==5)|(K==0))&PK&~AX)&~nd.binary_dilation(bld|(pt>0),iterations=1)
 from streetfronts import NOCAR, spot
+if not HOME: NOCAR=HAND('NOCAR')
 NC_=[(*spot(F_,s,t),r) for F_,s,t,r in NOCAR]                            # keep the view of the pinned places open
 def fits(x,y,d,free=free):
     if any(math.hypot(x-CX-a,CY-y-b)<r for a,b,r in NC_): return False
     e=x+SX*-d[1]+SY*d[0]; n=y+SX*d[0]+SY*d[1]; i=((e-X0)*2).astype(int); j=((Y1-n)*2).astype(int)
-    return i.min()>=8 and j.min()>=8 and i.max()<W-8 and j.max()<H-8 and free[j,i].mean()>.975
+    return own(x,y,4) and i.min()>=8 and j.min()>=8 and i.max()<W-8 and j.max()<H-8 and free[j,i].mean()>.975
 def blocks(x,y,d,q):
     """would a car here leave less than 1 m of a narrow pavement free?"""
     r=(x-q[0],y-q[1]); L=math.hypot(*r)
@@ -68,7 +69,7 @@ for p in meta['parking']:
             if random.random()<.42 and fits(x,y,tuple(b),lot) and far(x,y,2.5): put(x,y,tuple(b)); n+=1
 npark=len(cars); jj,ii=np.nonzero(free&(near<13)&(near>1.2)); o=rng.permutation(len(jj))[:40000]
 for k in o:
-    if len(cars)-npark>=470: break
+    if len(cars)-npark>=(470 if HOME else round(48e-6*WM*HM)): break
     x,y=X0+(ii[k]+.5)/2,Y1-(jj[k]+.5)/2
     if not far(x,y,15 if random.random()<.72 else 5.6): continue
     r,d,q=road(x,y)
@@ -91,7 +92,7 @@ for g,p in named:
             for s in (1,-1):
                 for w in np.arange(2.2,8,.4):
                     x,y=a.x-d[1]*w*s,a.y+d[0]*w*s; i,j=int((x-X0)*2),int((Y1-y)*2)
-                    if not(12<i<W-12 and 12<j<H-12): break
+                    if not own(x,y,6): break
                     if K[j,i]>=4: continue
                     if K[j-1:j+2,i-1:i+2].max()<4 and not bld[j-2:j+3,i-2:i+3].any() and not pt[j-1:j+2,i-1:i+2].any(): signs.append([round(x-CX,2),round(CY-y,2),round(math.atan2(-d[0],d[1]),3),nm(p)]); used.append((nm(p),*c[0])); done=1; break
                 if done: break

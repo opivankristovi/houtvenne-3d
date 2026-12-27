@@ -1,11 +1,14 @@
 """Download open geodata for Houtvenne (OSM + Digitaal Vlaanderen) into data/raw."""
 import json, os, sys, urllib.request, urllib.parse
 from pyproj import Transformer
-R=os.path.join(os.path.dirname(__file__),'..','data','raw')
+from common import R as R_,X0,Y0,X1,Y1,HOME
+R=R_.rstrip('/')
 T=Transformer.from_crs(4326,31370,always_xy=True)
 S,W,N,E=51.0283,4.7886,51.0638,4.8178
 xs,ys=zip(*[T.transform(a,b) for a in(W,E) for b in(S,N)])
 x0,y0,x1,y1=int(min(xs))//50*50-100,int(min(ys))//50*50-100,int(max(xs))//50*50+150,int(max(ys))//50*50+150
+if not HOME:
+    x0,y0,x1,y1=X0,Y0,X1,Y1; I=Transformer.from_crs(31370,4326,always_xy=True); lo,la=zip(*[I.transform(a,b) for a in(x0,x1) for b in(y0,y1)]); W,S,E,N=min(lo),min(la),max(lo),max(la)
 print('bbox L72',x0,y0,x1,y1,x1-x0,y1-y0)
 json.dump([x0,y0,x1,y1],open(R+'/bbox.json','w'))
 def get(url,out,data=None):

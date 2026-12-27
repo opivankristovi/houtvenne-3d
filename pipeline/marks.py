@@ -8,6 +8,7 @@ from common import *
 WHITE=(.80,.80,.77); JOINT=(.16,.15,.135)
 SECOND={'Provinciebaan','Varkensmarkt','Westmeerbeeksteenweg','Stationsstraat'}           # one main road: solid edge lines + double broken cycle-lane lines
 CENTRE={'Begijnendijksesteenweg','Houtvensesteenweg','Strokapelstraat','Harmoniestraat'}   # broken centre line only
+if not HOME: SECOND,CENTRE=set(HAND('SECOND')),set(HAND('CENTRE',None) or street_names(lambda d:d['highway'] in('secondary','tertiary')))
 CARS=('residential','unclassified','tertiary','secondary','service','living_street')
 def unit(g,t,h=.6):
     """point and direction of line g at distance t"""

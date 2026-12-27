@@ -40,6 +40,10 @@ at2=lambda z:nd.map_coordinates(z,[np.clip(yy-.5,0,HM-1),np.clip(xx-.5,0,WM-1)],
 hm=at2(nd.gaussian_filter(dtm,.8)); wet=at2(w1.astype(np.float32))>.3
 wet&=at2(nd.maximum_filter(np.asarray(raster_polys(layer(['road','pave','red']),res=1.0)),3).astype(np.float32))==0     # no dips in the street beside a ditch
 hm=np.where(wet,np.minimum(hm,at2(nd.minimum_filter(dtm,5))-.22),hm)       # nature.py puts the water at that minimum - .12
+if AREA!='houtvenne': hm-=np.where(wet,.7*np.clip(at2(nd.distance_transform_edt(w1).astype(np.float32))/2-1,0,1),0)       # deeper away from the banks: the scan of a lake is uneven and would stick out of the water
+for k_,(a,b,c,d) in OLDER:                                    # one surface with the villages built before: their heights inside them, eased out over 16 m
+    ow,oh=(c-a)//2+1,(d-b)//2+1; oh_=np.fromfile(DATA+('' if k_=='houtvenne' else k_+'/')+'height.bin','<u2').reshape(oh,ow)/1000.; i_=np.arange(gw)+(X0-a)//2; j_=np.arange(gh)+(d-Y1)//2
+    ci,cj=np.clip(i_,0,ow-1),np.clip(j_,0,oh-1); dist=np.hypot(*np.meshgrid((i_-ci)*2.,(j_-cj)*2.)); edge=oh_[np.ix_(cj,ci)]; mine=hm[np.clip(cj-(d-Y1)//2,0,gh-1)][:,np.clip(ci-(X0-a)//2,0,gw-1)]; hm=np.where(dist==0,edge,hm+(edge-mine)*np.clip(1-dist/16,0,1))
 (np.clip(hm,0,60)*1000).astype('<u2').tofile(OUT+'height.bin'); log('height',gw,gh,hm.min(),hm.max())
 np.save(W_+'hm.npy',hm.astype(np.float32)); np.save(W_+'n1.npy',n1.astype(np.float32))
 if 'height' in sys.argv: sys.exit()

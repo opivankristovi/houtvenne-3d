@@ -24,7 +24,7 @@ for k in np.nonzero(a*RES*RES>100)[0]:                                          
     if hi>.5: m[sl]&=~(q&nd.binary_opening(ls[sl]<.68*hi,iterations=4))
 m=nd.binary_opening(m,iterations=2)&(K==0)&~WA
 land,_=pickle.load(open(W_+'osm.pkl','rb')); # large paved yards seen in the aerial photo that lie too far from a house for the test above (car park Harmoniestraat, greenhouse forecourt, nursery yard)
-SEEN=[Polygon([(CX+x,CY-z) for x,z in p]) for p in(((481,-163),(494,-162),(520,-171.5),(535.5,-177),(539,-174),(548,-152),(484.5,-148)),
+SEEN=[Polygon([(CX+x,CY-z) for x,z in p]) for p in HAND('SEEN')] if not HOME else [Polygon([(CX+x,CY-z) for x,z in p]) for p in(((481,-163),(494,-162),(520,-171.5),(535.5,-177),(539,-174),(548,-152),(484.5,-148)),
     ((293,1252),(310.5,1240.5),(316,1245.5),(319,1249),(313,1254.5),(314,1262),(308,1267.5),(306,1267)),
     ((-1493,-24),(-1479,-29.5),(-1475,-38.5),(-1469,-45),(-1467.5,-56),(-1451,-51),(-1452.5,-25),(-1474.5,-23.5)))]
 m|=(np.asarray(raster_polys([g for k,g,d in land if k=='parking' and g.area>40]+SEEN))>0)&(K==0)&~WA&~B

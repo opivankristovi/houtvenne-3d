@@ -30,9 +30,9 @@ export class Rider {
     F -= Math.sign(s) * (ROLL[this.surface] * M * 9.81 * Math.min(1, Math.abs(s) * 2)) + .5 * 1.2 * .5 * s * Math.abs(s) + M * 9.81 * slope * .7; this.braking = i.brake > .05 && s > .3;
     if (i.brake > .05) { if (s > .25) F -= i.brake * 430; else F = s > -1.3 ? -70 * i.brake : 0; } s += F / M * dt; if (i.brake > .05 && this.speed > .25 && s < 0) s = 0; if (!i.pedal && !(i.brake > .05) && Math.abs(s) < .12) s = 0;
     const as = Math.abs(s), mx = Math.min(.62, Math.atan(1.1 * 4.2 / Math.max(as * as, .1))); this.steer = damp(this.steer, i.steer * mx, i.steer ? 4.2 : 6.5, dt); const w = s * Math.tan(this.steer) / 1.1; this.yaw += w * dt; this.lean = damp(this.lean, clamp(Math.atan(s * w / 9.81), -.6, .6), 7, dt);
-    this.p.x -= Math.sin(this.yaw) * s * dt; this.p.z -= Math.cos(this.yaw) * s * dt; this.hit = 0;
+    const px = this.p.x, pz = this.p.z; this.p.x -= Math.sin(this.yaw) * s * dt; this.p.z -= Math.cos(this.yaw) * s * dt; this.hit = 0;
     for (const o of [.5, -.45]) { const q = { x: this.p.x - Math.sin(this.yaw) * o, z: this.p.z - Math.cos(this.yaw) * o }, a = q.x, b = q.z, h = v.collide(q, .36); if (h) { this.p.x += q.x - a; this.p.z += q.z - b; const d = (-Math.sin(this.yaw) * h.x - Math.cos(this.yaw) * h.z) * Math.sign(s || 1); if (d < 0) { this.hit = Math.max(this.hit, -d * as); s *= 1 - Math.min(1, -d * 1.15); const t = -Math.sin(this.yaw) * -h.z + -Math.cos(this.yaw) * h.x; this.yaw += Math.sign(t) * -d * Math.min(as, 3) * dt * 1.1 * o * 2; } } }
-    const m = 30; const ox = this.p.x, oz = this.p.z; this.p.x = clamp(ox, v.x0 + m, v.x1 - m); this.p.z = clamp(oz, v.z0 + m, v.z1 - m); this.edge = ox !== this.p.x || oz !== this.p.z; if (this.edge) s *= .9;
+    this.edge = v.hold(this.p, px, pz); if (this.edge) s *= .9;
     this.wet = v.water(this.p.x, this.p.z) && !['road', 'paving', 'gravel', 'cycle'].includes(this.surface); if (!this.wet) { this.st = (this.st || 0) + dt; if (this.st > 1.5) { this.st = 0; this.safe = [this.p.x, this.p.z, this.yaw]; } }
     this.speed = s; this.dist += Math.abs(s) * dt; const rough = { gravel: 1, ground: 1.2, grass: .9, paving: .45 }[this.surface] || .12; this.bump = damp(this.bump, rough * Math.min(1, as / 6) * (Math.random() - .5) * .022, 30, dt); this.sync(dt);
   }

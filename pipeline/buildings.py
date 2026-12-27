@@ -808,6 +808,9 @@ def job(c):
     return (i,j,round(M.ox,2),round(M.oz,2)),len(M.i)//3,len(DT.i)//3,col,np_,bad,list(OPENINGS)
 landmarks.__dict__.update({k:v for k,v in globals().items() if not k.startswith('__') and k not in landmarks.__dict__})
 streetfronts.__dict__.update({k:v for k,v in landmarks.__dict__.items() if not k.startswith('__') and k not in streetfronts.__dict__}); landmarks.BUILD.update(streetfronts.FRONTS)
+if not HOME:                                                   # the other villages bring their own fronts, with the same helpers at hand
+    H_=hand(); own_={k:H_[k] for k in('SITES','BUILD','EXTRA','PROPS') if k in H_}; H_.update({k:v for k,v in streetfronts.__dict__.items() if not k.startswith('__') and k not in H_})
+    landmarks.SITES=own_.get('SITES',{}); landmarks.BUILD.update(own_.get('BUILD',{})); landmarks.EXTRA.update(own_.get('EXTRA',{})); streetfronts.PROPS.update(own_.get('PROPS',{}))
 if __name__=='__main__':
     F=[]; ch=Polygon([(CX-3,CY-8),(CX+27,CY+3),(CX+20,CY+9),(CX-3,CY)])
     for l in('GBG','GBA'):
@@ -817,12 +820,13 @@ if __name__=='__main__':
             g=shape(f['geometry']); g=Polygon([p[:2] for p in g.exterior.coords],[[p[:2] for p in h.coords] for h in g.interiors]) if g.geom_type=='Polygon' else None
             if g is None or not g.is_valid: continue
             x,y=g.centroid.coords[0]
-            if not(X0+15<x<X1-15 and Y0+15<y<Y1-15): continue
-            if g.intersection(ch).area>120: print('church footprint',g.area); continue
+            if not own(x,y,15): continue
+            if HOME and g.intersection(ch).area>120: print('church footprint',g.area); continue
             F.append((g,k=='hoofdgebouw',f['properties']['OIDN'],k))
     pickle.dump(F,open(W_+'bfeats.pkl','wb')); ty=classify(F); pickle.dump(ty,open(W_+'btypes.pkl','wb')); print({k:list(ty.values()).count(k) for k in set(ty.values())}); cells={}
+    if 'classify' in sys.argv: sys.exit()                       # faces.py only needs the building types
     for k,(g,*_) in enumerate(F): x,y=g.centroid.coords[0]; cells.setdefault((int((x-X0)//CELL),int((Y1-y)//CELL)),[]).append(k)
-    c0=(int((CX-X0)//CELL),int((Y1-CY)//CELL)); cells.setdefault(c0,[]).append(-1)
+    c0=(int((CX-X0)//CELL),int((Y1-CY)//CELL)); HOME and cells.setdefault(c0,[]).append(-1)
     for k,((x,z),_) in landmarks.SITES.items(): cells.setdefault((int((x+CX-X0)//CELL),int((Y1-CY+z)//CELL)),[]).append(k)
     it=sorted(cells.items(),key=lambda q:-len(q[1])); 
     if len(sys.argv)>1: it=[q for q in it if q[0]==c0]

@@ -63,6 +63,7 @@ OV={
 }
 from houses import HOUSES
 OV={**OV,**HOUSES}
+if not HOME: OV,CLEAR,GROWN=dict(HAND('OV',{})),[],[]
 # hedges and trees read from the old height scan that would stand in a gateway, a new building or in front of a landmark: (x, z, radius)
 CLEAR=[(238.5,-141,6),(238,-150,5),(236.5,-159,5),(210,-243,8),(215,-238,8),(-41,-381.5,5),(-1527,-2157,8),(-1522,-2152,6),(-202,302,5),(-197,299,4),(292,-1902,4),
  # open field and new plots along Vennekensstraat: felled since the scan
@@ -87,7 +88,7 @@ def classify(F):
             c=[nodes[q.get('ref')] for q in w.findall('nd') if q.get('ref') in nodes]
             if len(c)>3:
                 P=Polygon(c).buffer(0); GH.update(F[int(i)][2] for i in t.query(P) if g[int(i)].intersection(P).area>.4*g[int(i)].area)
-        k='school' if a=='school' or b in('school','kindergarten') else 'chapel' if b=='chapel' else 'apt' if b=='apartments' else 'shop' if a in SHOP or s else 'civic' if a in('community_centre','townhall') or b in('civic','public') or d.get('leisure')=='sports_centre' else None
+        k='school' if a=='school' or b in('school','kindergarten') else 'chapel' if b=='chapel' or not HOME and (b=='church' or a=='place_of_worship') else 'apt' if b=='apartments' else 'shop' if a in SHOP or s else 'civic' if a in('community_centre','townhall') or b in('civic','public') or d.get('leisure')=='sports_centre' else None
         z=zone.get(d.get('landuse')) or {'industrial':'hall','warehouse':'hall','farm_auxiliary':'barn'}.get(b)
         if not k and not z: continue
         if w.tag=='way':

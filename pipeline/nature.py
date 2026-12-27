@@ -18,7 +18,7 @@ def gy(x,y):
     return np.where(a+b<=1,h00+(h10-h00)*a+(h01-h00)*b,h11+(h01-h11)*(1-a)+(h10-h11)*(1-b))
 G=lambda x,y:float(gy(x,y))
 half=lambda a:a[:HM*2,:WM*2].reshape(HM,2,WM,2).mean((1,3))
-ch=Polygon([(CX+a,CY+b) for a,b in((-7,-13),(32,2),(27,12),(-7,2))]); bm=np.asarray(raster_polys([f[0] for f in feats]+[ch],res=1.0))>0; bd=nd.binary_dilation(bm,iterations=1); Km=K[::2,::2]; e1=nd.uniform_filter(half(ex),3)
+ch=Polygon([(CX+a,CY+b) for a,b in((-7,-13),(32,2),(27,12),(-7,2))]) if HOME else Point(X0-99,Y0-99).buffer(1); bm=np.asarray(raster_polys([f[0] for f in feats]+[ch],res=1.0))>0; bd=nd.binary_dilation(bm,iterations=1); Km=K[::2,::2]; e1=nd.uniform_filter(half(ex),3)
 o1=((np.asarray(ortho).astype(np.float32)/255)**2.2).sum(2); l1=nd.uniform_filter(half(o1),5)
 col3=np.stack([nd.uniform_filter(half(np.asarray(ortho[...,c]).astype(np.float32)),5) for c in range(3)],-1)
 lu=lambda *ks:np.asarray(raster_polys([g for k,g,_ in land if k in ks],res=1.0))>0
@@ -117,15 +117,17 @@ for f in strip:
 for f in beds:                                                      # planted beds along the red cycle tracks (faces.py), clipped low
     c=np.array(f.exterior.coords)[:4]; a,b=(c[0]+c[3])/2,(c[1]+c[2])/2; u=(b-a)/np.hypot(*(b-a)); S_.append(hrows(hedges.blocks([(a+u*.35,b-u*.35,[.55],1)],None,w=max(.45,math.dist(c[1],c[2])-.35),lim=(.5,.6))))
 print('planted beds',len(beds),'verge box hedges',nbox,'of',len(strip),'strips')
-S_=np.vstack(S_).astype('<f4'); inb=lambda A:A[(A[:,0]>X0-CX+4)&(A[:,0]<X1-CX-4)&(A[:,2]>CY-Y1+4)&(A[:,2]<CY-Y0-4)]
+S_=np.vstack(S_).astype('<f4'); inb=lambda A:A[own(A[:,0]+CX,CY-A[:,2],4)]
 T_,S_=inb(T_),inb(S_); 
 # woods and hedgerows in the countryside outside the mapped rectangle (invented, only there to close the horizon)
 q=rng.uniform((X0-1100,Y0-1100),(X1+1100,Y1+1100),(90000,2)); ds=np.maximum(np.maximum(X0-q[:,0],q[:,0]-X1),np.maximum(Y0-q[:,1],q[:,1]-Y1)); nz_=nd.gaussian_filter(rng.random((120,120)),2.2); nz_=(nz_-nz_.mean())/nz_.std(); v_=nd.map_coordinates(nz_,((q[:,1]-Y0+1200)/60,(q[:,0]-X0+1200)/60),order=1,mode='wrap')
 hr=(np.abs((q[:,0]*.83+q[:,1]*.55)%310-155)<4)|(np.abs((q[:,1]*.83-q[:,0]*.55)%270-135)<4)
-q=q[(ds>6)&((v_>.55)|(hr&(v_>-.9)))]; m_=len(q); kk=np.where(rng.random(m_)<.3,1,0); h_=rng.uniform(9,21,m_); T_=np.vstack([T_,np.c_[q[:,0]-CX,gy(q[:,0],q[:,1]),CY-q[:,1],h_,np.clip(h_*.24,2,5),kk].astype('<f4')]); print('horizon trees',m_)
+q=q[(ds>6)&((v_>.55)|(hr&(v_>-.9)))]
+for _,(a,b,c,d) in OLDER: q=q[np.maximum(np.maximum(a-q[:,0],q[:,0]-c),np.maximum(b-q[:,1],q[:,1]-d))>1100]            # that village has its own horizon
+m_=len(q); kk=np.where(rng.random(m_)<.3,1,0); h_=rng.uniform(9,21,m_); T_=np.vstack([T_,np.c_[q[:,0]-CX,gy(q[:,0],q[:,1]),CY-q[:,1],h_,np.clip(h_*.24,2,5),kk].astype('<f4')]); print('horizon trees',m_)
 from btypes import CLEAR, GROWN
 from streetfronts import GREEN
-HG_,TG_,CG_=GREEN(); CLEAR=CLEAR+CG_; GROWN=GROWN+TG_
+HG_,TG_,CG_=GREEN() if HOME else HAND('GREEN',([],[],[])); CLEAR=CLEAR+CG_; GROWN=GROWN+TG_
 clr=lambda A:A[np.all([np.hypot(A[:,0]-x,A[:,2]-z)>r for x,z,r in CLEAR],0)]; T_,S_=clr(T_),clr(S_)
 S_=np.vstack([S_]+[hrows(hedges.blocks([(np.array((x0+CX,CY-z0)),np.array((x1+CX,CY-z1)),[h],1)],None,w=w,lim=(h,h))) for x0,z0,x1,z1,h,w in HG_]).astype('<f4')
 T_=np.vstack([T_,np.array([[x,G(x+CX,CY-z),z,h_,r_,k_] for x,z,h_,r_,k_ in GROWN],'<f4')])
@@ -135,12 +137,13 @@ print('shrubs',len(S_)); T_.tofile(OUT+'trees.bin'); S_.tofile(OUT+'shrubs.bin')
 segs=[(shape(f['geometry']),f['properties']) for f in grb('Wegsegment')]; road=unary_union([f.buffer(.01) for f,k,_ in faces if k=='road']); rp=[p for p in polys(road)]; rt=STRtree(rp)
 name=lambda p:next((v for v in(p['LSTRNM'],p['RSTRNM']) if v and v!='nvt'),None)
 CONC={'Vennekensstraat','Strokapelstraat','Harmoniestraat','Provinciebaan','Langestraat','Houtvensesteenweg'}
+if not HOME: CONC=set(HAND('CONC',None) or street_names(lambda d:d.get('surface')=='concrete')); print('concrete streets',CONC)
 cells={}
 def cell(x,y):
     k=(int((x-X0)//CELL),int((Y1-y)//CELL))
     if k not in cells: ox,oz=X0+(k[0]+.5)*CELL-CX,CY-(Y1-(k[1]+.5)*CELL); cells[k]=(Mesh(ox,oz),Mesh(ox,oz))
     return cells[k]
-inside=lambda x,y,m=3:X0+m<x<X1-m and Y0+m<y<Y1-m
+inside=lambda x,y,m=3:own(x,y,m)
 def strip_quad(a,b,w,tint,lift=.014,layer=PAINT):
     """flat ribbon a->b of width w draped on the ground"""
     L=math.hypot(b[0]-a[0],b[1]-a[1]); 
@@ -229,7 +232,7 @@ for f in grb('WRL'):
         if K_!=5: obox(M,*a,z+.02,d,.62,.22,3.4,GRAVEL,(.34,.30,.26)); obox(M,*a,z+.2,d,.26,.12,2.5,CONCRETE,(.42,.41,.39))
         for s_ in(-.7535,.7535): obox(M,a[0]+nv[0]*s_+d[0]*.3,a[1]+nv[1]*s_+d[1]*.3,z+(.32 if K_!=5 else -.11),d,.64,.15,.07,PAINT,(.30,.22,.17))
 # ---- poles and wires
-WIRED=CONC|{'Schoolstraat','Hanestraatje','Hoogzand','Mussenstraat'}-{'Mussenstraat'}; P_=[]; grp=collections.defaultdict(list)
+WIRED=CONC|{'Schoolstraat','Hanestraatje','Hoogzand','Mussenstraat'}-{'Mussenstraat'} if HOME else set(HAND('WIRED',CONC)); P_=[]; grp=collections.defaultdict(list)
 BP=[f[0] for f in feats]; bt=STRtree(BP); moved=isles=0
 for f in grb('WPI'):
     if f['properties']['LBLTYPE']!='paal': continue
@@ -261,10 +264,10 @@ for nm,ks in grp.items():
         par[fd(a)]=fd(b); deg[a]+=1; deg[b]+=1; wires.append([ks[a],ks[b]])
 print('poles',len(P_),'wires',len(wires),'poles moved',moved,'islands',isles)
 # ---- water surfaces
-wv=[];wi=[]
+wv=[];wi=[]; older_=unary_union([box(a+2,b+2,c-2,d-2) for _,(a,b,c,d) in OLDER])
 dt=nd.minimum_filter(heights('DTM'),5)
 for g in water:
-    for p in polys(g.buffer(.4).intersection(box(X0+2,Y0+2,X1-2,Y1-2))):
+    for p in polys(g.buffer(.4).intersection(box(X0+2,Y0+2,X1-2,Y1-2)).difference(older_) if OLDER else g.buffer(.4).intersection(box(X0+2,Y0+2,X1-2,Y1-2))):
         p=p.simplify(.3)
         big=p.area>400 and p.length/p.area<.25
         pts,t=tri(p); lvl=np.array([dt[min(HM-1,int(Y1-y)),min(WM-1,int(x-X0))] for x,y in pts]); 
@@ -276,9 +279,10 @@ for (i,j),(M,DT) in cells.items():
     a,b=M.bytes(),DT.bytes(); open(OUT+f'p_{i}_{j}.bin','wb').write(struct.pack('<4I',len(M.v),len(M.i),len(DT.v),len(DT.i))+a[0]+a[1]+b[0]+b[1]); ci.append((i,j,round(M.ox,2),round(M.oz,2)))
 # ---- surface lookup, meta
 sf=K[::2,::2].copy(); Image.fromarray(np.dstack([sf*40,(forest*255).astype(np.uint8),(wm*255).astype(np.uint8)])).save(OUT+'surf.png')
-for p in places:                                             # the bakery moved up the street since it was mapped
+for p in places if HOME else ():                                             # the bakery moved up the street since it was mapped
     if 'Bakkershuys' in p['name']: p.update(name="'t Bakkershuys",x=-203.5,z=297.5)
-places+=[dict(name='Bakkerij Georgette',x=68.0,z=23.0,kind='shop'),dict(name='Galerie Arbor',x=285.0,z=-1917.0,kind='shop')]
+places+=[dict(name='Bakkerij Georgette',x=68.0,z=23.0,kind='shop'),dict(name='Galerie Arbor',x=285.0,z=-1917.0,kind='shop')] if HOME else list(HAND('PLACES'))
+if not HOME: places=[{**p,**HAND('MOVED',{}).get(p['name'],{})} for p in places if p['name'] not in HAND('GONE')]
 seen=set(); places=[p for p in places if not(p['name'] in seen or seen.add(p['name']))]
 def ll(la,lo):
     from pyproj import Transformer; x,y=Transformer.from_crs(4326,31370,always_xy=True).transform(lo,la); return round(x-CX,1),round(CY-y,1)
@@ -286,5 +290,5 @@ park=[]
 for k,g,d in land:
     if k=='parking' and g.area>40: r=g.minimum_rotated_rectangle; c=np.array(r.exterior.coords)[:4]; park.append([round(v,1) for q in c for v in(q[0]-CX,CY-q[1])])
 pitch=[[d.get('sport',''),[round(v,1) for q in list(g.minimum_rotated_rectangle.exterior.coords)[:4] for v in(q[0]-CX,CY-q[1])]] for k,g,d in land if k=='pitch']
-json.dump(dict(bounds=dict(x0=X0-CX,z0=CY-Y1,x1=X1-CX,z1=CY-Y0),gw=hm.shape[1],gh=hm.shape[0],streets=streets,places=places,poles=[[round(v,2) for v in p] for p in P_],wires=wires,pcells=ci,parking=park,pitches=pitch,spawn=ll(51.04095,4.80755)),open(OUT+'meta.json','w'))
+json.dump(dict(bounds=dict(x0=X0-CX,z0=CY-Y1,x1=X1-CX,z1=CY-Y0),gw=hm.shape[1],gh=hm.shape[0],streets=streets,places=places,poles=[[round(v,2) for v in p] for p in P_],wires=wires,pcells=ci,parking=park,pitches=pitch,spawn=ll(51.04095,4.80755) if HOME else [AREAS[AREA]['church'][0]-CX,CY-AREAS[AREA]['church'][1]]),open(OUT+'meta.json','w'))
 print(places)

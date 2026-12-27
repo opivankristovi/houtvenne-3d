@@ -75,7 +75,7 @@ def run(f):
 if __name__=='__main__':
     with ProcessPoolExecutor(7) as ex: R_=list(ex.map(run,BLD+GND))
     for nm,a,b in(('bld',0,len(BLD)),('gnd',len(BLD),len(BLD)+len(GND))):
-        for k,sfx in((0,'c'),(1,'n')): Image.fromarray(np.vstack([q[k][::-1] for q in R_[a:b]])).save(OUT+f'tex_{nm}_{sfx}.'+('jpg' if k==0 else 'png'),**(dict(quality=92,subsampling=0) if k==0 else {}))
+        for k,sfx in((0,'c'),(1,'n')): Image.fromarray(np.vstack([q[k][::-1] for q in R_[a:b]])).save(DATA+f'tex_{nm}_{sfx}.'+('jpg' if k==0 else 'png'),**(dict(quality=92,subsampling=0) if k==0 else {}))
     # global 1 m maps for grass and far terrain
     alb=np.load(W_+'albedo.npy',mmap_mode='r'); Image.fromarray(np.asarray(alb)).reduce(2).save(OUT+'galb.jpg',quality=88)
     d,w=(Image.fromarray(np.load(W_+f'{k}.npy')).reduce(2) for k in('dens','wild')); Image.merge('RGB',(d,w,d)).save(OUT+'veg.png')

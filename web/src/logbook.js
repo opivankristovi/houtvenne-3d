@@ -27,7 +27,7 @@ export class Logbook {
   }
   pins() { return this.goals.places.filter(p => p.kind !== 'secret' || p.found); }
   hello() {
-    const s = this.goals.s, n = this.goals.totals; if (s.ach.length) this.hud.toast(`Welcome back: ${s.ach.length} of ${ACHIEVEMENTS.length} achievements`, 4500);
+    const s = this.goals.s, n = this.goals.totals; this.shown = 0; if (s.ach.length) this.hud.toast(`Welcome back: ${s.ach.length} of ${ACHIEVEMENTS.length} achievements`, 4500);
     else this.hud.toast(`${n.places} places, ${n.pigeons} lost pigeons and ${n.rides} timed rides are waiting. ${this.touch.on ? 'Tap the book' : 'Press J'} for your logbook.`, 8000);
   }
   toggle(on = !this.open) {
@@ -43,16 +43,17 @@ export class Logbook {
     if (e === 'achievement') { this._say(d.a.id, d.a.title, d.gift ? `${d.a.text}. New ${d.gift[0]} colour: ${d.gift[1][1].toLowerCase()}` : d.a.text, 4); this._score(); }
     if (e === 'rank') this._say('★', d, 'Your new rank in the village', 4);
     if (e === 'place') { h.setPlaces(this.pins()); this._say('✓', d.name, d.text, 2); }
-    if (e === 'street') h.toast(`${d}: street ${this.goals.s.streets.length} of ${this.goals.totals.streets}`, 2200);
+    if (e === 'street') h.toast(`${d.name}: street ${d.n} of ${d.of}${d.village ? ` in ${d.village}` : ''}`, 2200);
+    if (e === 'whole') this._say('★', d.what, `${d.village} has nothing left of these to find`, 4);
     if (e === 'hint') h.toast(d, 3500);
-    if (e === 'pigeon') { this._say(d.n, d.n === d.of ? 'The last pigeon flies home' : 'Off it goes', `${d.n} of ${d.of} lost pigeons on their way home`, 2); }
+    if (e === 'pigeon') { this._say(d.n, d.n === d.of ? 'The last pigeon flies home' : 'Off it goes', `${d.n} of ${d.of} lost pigeons${d.village ? ` in ${d.village}` : ''} on their way home`, 2); }
     if (e === 'pigeon-near' && d.first) h.toast(`A lost racing pigeon! ${this.touch.on ? 'Tap the bell' : 'Ring your bell (Space)'} to send it home.`, 5000);
     if (e === 'coo') { const r = this.rider, y = Math.atan2(r.p.x - d.x, r.p.z - d.z) - r.yaw; a.coo(1 - d.d / 110, -Math.sin(y) * .8); }
     if (e === 'ride') { this.race.classList.toggle('is-open', !!d); h.el.classList.toggle('is-racing', !!d); this.count.textContent = ''; h._dirty = true; }
     if (e === 'count') { this.count.textContent = d || 'Go!'; this.count.classList.remove('is-beat'); void this.count.offsetWidth; this.count.classList.add('is-beat'); a.chime(1, d ? 520 : 1040); if (!d) setTimeout(() => { this.count.textContent = ''; }, 950); }
     if (e === 'gate') a.chime(2, 780);
     if (e === 'finish') { const next = d.medal === 'gold' ? '' : ` ${d.medal === 'silver' ? 'Gold' : 'Silver'}: under ${limit(MEDALS[d.q.id][d.medal === 'silver' ? 1 : 0])}.`; this._say(disc(d.medal), `${d.q.name}: ${clock(d.time)}`, `${MEDAL[d.medal]} medal${d.better && d.old ? ', and your best time' : d.better ? '' : `. Your best is ${clock(d.old)}`}.${next}`, 4, 7000); }
-    if (e === 'changed') { this._score(); h._dirty = true; if (this.open) this.render(); else if (!this.goals.s.found.length) h.setPlaces(this.pins()); }
+    if (e === 'changed') { this._score(); h._dirty = true; if (this.open) this.render(); else if (!this.goals.books.some(b => b.s.found.length)) h.setPlaces(this.pins()); }
   }
   _say(sign, what, more, notes, ms = 5000) { this.queue.push({ sign, what, more, notes, ms }); if (!this.until) this._next(); }
   _next() {
@@ -77,18 +78,21 @@ export class Logbook {
       li.append(el('b', 'hv-node', String(a.id).padStart(2, '0')), words); if (got) li.append(el('span', 'hv-sr', 'Unlocked')); list.append(li);
     } return [list];
   }
+  /** the village whose page is open: the one the rider is in, until another is picked */
+  _book() { const g = this.goals, p = this.rider.p; if (!this.open) this.pick = null; return g.books[this.pick ?? Math.max(0, g.books.findIndex(b => b.a.owns(p.x, p.z)))]; }
+  _villages(b) { const row = el('div', 'hv-seg hv-villages'); if (this.goals.books.length < 2) return []; for (const q of this.goals.books) { const t = button('', q.a.name, () => { this.pick = q.k; this.render(); this.body.querySelectorAll('.hv-villages button')[q.k]?.focus({ preventScroll: true }); }); t.setAttribute('aria-pressed', String(q === b)); row.append(t); } return [row]; }
   _places() {
-    const g = this.goals, p = this.rider.p, s = g.s, n = g.totals, out = []; const part = (title, have, of, hint) => { const h = el('div', 'hv-part'); h.append(el('h3', '', title), el('span', 'hv-part-n', `${have} of ${of}`), this._bar(have / of)); if (hint) h.append(el('p', '', hint)); out.push(h); };
+    const b = this._book(), g = { data: b.data, places: b.places, nearest: (...a) => this.goals.nearest(...a) }, p = this.rider.p, s = b.s, n = { pigeons: b.data.pigeons.length, streets: b.data.streets.length }, out = this._villages(b); const part = (title, have, of, hint) => { const h = el('div', 'hv-part'); h.append(el('h3', '', title), el('span', 'hv-part-n', `${have} of ${of}`), this._bar(have / of)); if (hint) h.append(el('p', '', hint)); out.push(h); };
     const birds = g.data.pigeons.filter((_, i) => !s.pigeons.includes(i)), open = g.places.filter(q => !q.found);
-    part('Lost pigeons', s.pigeons.length, n.pigeons, birds.length ? `Racing pigeons that never made it back to De Snelle Vlucht. Ride up to one and ring your bell. The nearest is ${g.nearest(p, birds)}.` : 'All home safe.');
+    part('Lost pigeons', s.pigeons.length, n.pigeons, birds.length ? `Racing pigeons that never made it back ${b.k ? 'to their loft' : 'to De Snelle Vlucht'}. Ride up to one and ring your bell. The nearest is ${g.nearest(p, birds)}.` : 'All home safe.');
     part('Streets', s.streets.length, n.streets, s.streets.length < n.streets ? 'Streets you have ridden turn amber on the map.' : 'You have ridden them all.');
     const pub = g.places.filter(q => !q.secret), sec = g.places.filter(q => q.secret), row = q => { const li = el('li', q.found ? 'is-got' : ''), w = el('div'); w.append(el('strong', '', q.found || !q.secret ? q.name : 'Hidden place'), el('span', '', q.found ? q.text : q.secret ? q.hint : `Not visited yet, ${g.nearest(p, [[q.x, q.z]])}`)); li.append(el('b', 'hv-node', q.found ? '✓' : q.secret ? '?' : ''), w); return li; }, list = L => { const u = el('ul', 'hv-goals'); u.append(...[...L].sort((a, b) => b.found - a.found).map(row)); out.push(u); };
     part('Hidden places', sec.filter(q => q.found).length, sec.length, open.some(q => q.secret) ? `Not on the map until you find them. The nearest is ${g.nearest(p, open.filter(q => q.secret).map(q => [q.x, q.z]))}.` : ''); list(sec); part('Places on the map', pub.filter(q => q.found).length, pub.length); list(pub); return out;
   }
   _rides() {
-    const g = this.goals, list = el('ul', 'hv-goals hv-rides'); for (const q of g.data.rides) {
-      const t = g.s.rides[q.id], [sv, gd] = MEDALS[q.id], li = el('li'), w = el('div'); w.append(el('strong', '', q.name), el('span', '', `${(q.length / 1000).toFixed(1)} km · gold under ${limit(gd)} · silver under ${limit(sv)} · bronze for finishing`), el('em', '', t ? `Your best: ${clock(t)}` : 'Not ridden yet')); li.append(disc(t && medal(q.id, t)), w, button('hv-btn hv-btn-primary', 'Start', () => { this.toggle(false); this.start(q.id); })); li.lastChild.setAttribute('aria-label', `Start ${q.name}`); list.append(li);
-    } return [el('p', 'hv-book-note', 'You start at the beginning of the route. Follow the blue line on the minimap and ride through the amber gates in order.'), list];
+    const b = this._book(), list = el('ul', 'hv-goals hv-rides'); for (const q of b.data.rides) {
+      const t = b.s.rides[q.id], [sv, gd] = MEDALS[q.id], li = el('li'), w = el('div'); w.append(el('strong', '', q.name), el('span', '', `${(q.length / 1000).toFixed(1)} km · gold under ${limit(gd)} · silver under ${limit(sv)} · bronze for finishing`), el('em', '', t ? `Your best: ${clock(t)}` : 'Not ridden yet')); li.append(disc(t && medal(q.id, t)), w, button('hv-btn hv-btn-primary', 'Start', () => { this.toggle(false); this.start(q.id); })); li.lastChild.setAttribute('aria-label', `Start ${q.name}`); list.append(li);
+    } return [...this._villages(b), el('p', 'hv-book-note', 'You start at the beginning of the route. Follow the blue line on the minimap and ride through the amber gates in order.'), list];
   }
   _bike() {
     const g = this.goals, out = []; for (const [kind, title, L] of [['paint', 'Bike', PAINTS], ['jacket', 'Jacket', JACKETS]]) {

@@ -25,42 +25,72 @@ export async function arrayTex(file, srgb, aniso = 8, lite = false) {
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = aniso; t.needsUpdate = true; if (lite) t.onUpdate = () => { t.image.data = null; t.onUpdate = null; };
   return t;
 }
-const SURF = ['ground', 'grass', 'gravel', 'paving', 'cycle', 'road', 'road'];
+const SURF = ['ground', 'grass', 'gravel', 'paving', 'cycle', 'road', 'road'], RIM = 30; // RIM: metres one cannot ride along the outer edge
+const inBox = (b, x, z, m = 0) => x >= b.x0 - m && x <= b.x1 + m && z >= b.z0 - m && z <= b.z1 + m;
+/** one village: a rectangle of baked data. `data` tells the heights, trees and walls have arrived; streets and places are known from the start */
+class Area {
+  constructor(a, older) { Object.assign(this, a, a.bounds); this.older = older.filter(b => b.bounds.x0 < this.x1 && b.bounds.x1 > this.x0 && b.bounds.z0 < this.z1 && b.bounds.z1 > this.z0).map(b => b.bounds); this.ready = false; }
+  async open() {
+    [this.meta, this.goals] = await Promise.all([json(this.dir + 'meta.json'), json(this.dir + 'goals.json')]); this.gw = this.meta.gw; this.gh = this.meta.gh; for (const s of this.meta.streets) { let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (let i = 0; i < s.p.length; i += 2) { x0 = Math.min(x0, s.p[i]); x1 = Math.max(x1, s.p[i]); z0 = Math.min(z0, s.p[i + 1]); z1 = Math.max(z1, s.p[i + 1]); } s.b = [x0 - 14, z0 - 14, x1 + 14, z1 + 14]; }
+  }
+  /** does this point belong to this village (and not to an older one it overlaps)? */
+  owns(x, z) { return inBox(this, x, z) && !this.older.some(b => x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1); }
+  dist(x, z) { return Math.hypot(Math.max(this.x0 - x, 0, x - this.x1), Math.max(this.z0 - z, 0, z - this.z1)); }
+  async load() {
+    const d = this.dir, { gw, gh } = this, [hb, sb, cb, tb, rb] = await Promise.all([buf(d + 'height.bin'), bitmap(d + 'surf.png'), buf(d + 'colliders.bin'), buf(d + 'trees.bin'), buf(d + 'shrubs.bin')]);
+    const u = new Uint16Array(hb); this.h = new Float32Array(u.length); for (let i = 0; i < u.length; i++) this.h[i] = u[i] / 1000;
+    this.heightTex = new THREE.DataTexture(this.h, gw, gh, THREE.RedFormat, THREE.FloatType); this.heightTex.needsUpdate = true;
+    this.sw = sb.width; this.sh = sb.height; this.surf = pixels(sb); sb.close(); this.col = new Float32Array(cb); this.trees = new Float32Array(tb); this.shrubs = new Float32Array(rb);
+  }
+  height(x, z) {  // identical to the rendered triangulation
+    const fx = Math.min(Math.max((x - this.x0) / 2, 0), this.gw - 1.001), fz = Math.min(Math.max((z - this.z0) / 2, 0), this.gh - 1.001), i = fx | 0, j = fz | 0, a = fx - i, b = fz - j, h = this.h, k = j * this.gw + i;
+    return a + b <= 1 ? h[k] + (h[k + 1] - h[k]) * a + (h[k + this.gw] - h[k]) * b : h[k + this.gw + 1] + (h[k + this.gw] - h[k + this.gw + 1]) * (1 - a) + (h[k + 1] - h[k + this.gw + 1]) * (1 - b);
+  }
+  _s(x, z, c) { const i = Math.min(this.sw - 3, Math.max(2, Math.floor(x - this.x0))), j = Math.min(this.sh - 3, Math.max(2, Math.floor(z - this.z0))); return this.surf[(j * this.sw + i) * 4 + c]; } // the outermost metres of the data are blank
+}
 export class Village {
   async load(progress) {
-    this.meta = await json('meta.json'); const { bounds, gw, gh } = this.meta; Object.assign(this, bounds); this.gw = gw; this.gh = gh;
-    const u = new Uint16Array(await buf('height.bin')); this.h = new Float32Array(u.length); for (let i = 0; i < u.length; i++) this.h[i] = u[i] / 1000;
-    this.heightTex = new THREE.DataTexture(this.h, gw, gh, THREE.RedFormat, THREE.FloatType); this.heightTex.needsUpdate = true;
-    progress(.08, 'Terrain');
-    const sb = await bitmap('surf.png'); this.sw = sb.width; this.sh = sb.height; this.surf = pixels(sb); sb.close();
-    const c = new Float32Array(await buf('colliders.bin')); this.col = c; this.grid = new Map();
-    for (let i = 0; i < c.length; i += 4) this._ins(c[i], c[i + 1], c[i + 2], c[i + 3], i);
-    this.trees = new Float32Array(await buf('trees.bin')); this.shrubs = new Float32Array(await buf('shrubs.bin'));
-    this.tgrid = new Map(); const T = this.trees; for (let i = 0; i < T.length; i += 6) if (T[i + 3] > 4) this._pt(T[i], T[i + 2], .12 + T[i + 3] * .012);
-    for (const p of this.meta.poles) this._pt(p[0], p[2], .14);
-    for (const s of this.meta.streets) { let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (let i = 0; i < s.p.length; i += 2) { x0 = Math.min(x0, s.p[i]); x1 = Math.max(x1, s.p[i]); z0 = Math.min(z0, s.p[i + 1]); z1 = Math.max(z1, s.p[i + 1]); } s.b = [x0 - 14, z0 - 14, x1 + 14, z1 + 14]; }
+    this.areas = []; for (const a of await json('areas.json')) this.areas.push(new Area(a, this.areas)); await Promise.all(this.areas.map(a => a.open())); this.home = this.areas[0]; this.meta = this.home.meta; progress(.05, 'Terrain');
+    this.grid = new Map(); this.tgrid = new Map(); this.col = new Float32Array(0); this.all = this.areas.reduce((b, a) => ({ x0: Math.min(b.x0, a.x0), z0: Math.min(b.z0, a.z0), x1: Math.max(b.x1, a.x1), z1: Math.max(b.z1, a.z1) }), { x0: 1e9, z0: 1e9, x1: -1e9, z1: -1e9 });
+    await this.open(this.home); progress(.12, 'Terrain');
   }
+  async open(a) { await a.load(); this.join(a); }
+  /** make a loaded village part of the world one can ride on */
+  join(a) {
+    this.addWalls(a.col); const T = a.trees; a.col = null; for (let i = 0; i < T.length; i += 6) if (T[i + 3] > 4 && a.owns(T[i], T[i + 2])) this._pt(T[i], T[i + 2], .12 + T[i + 3] * .012);
+    for (const p of a.meta.poles) this._pt(p[0], p[2], .14); a.ready = true;
+  }
+  addWalls(c) { const o = this.col.length, n = new Float32Array(o + c.length); n.set(this.col); n.set(c, o); this.col = n; for (let i = 0; i < c.length; i += 4) this._ins(c[i], c[i + 1], c[i + 2], c[i + 3], o + i); }
+  /** the village a point belongs to, or null in the open country */
+  at(x, z) { return this.areas.find(a => a.owns(x, z)) || null; }
+  /** the loaded village at a point, else the nearest loaded one */
+  near(x, z) { let r = this.home, m = 1e9; for (const a of this.areas) { if (!a.ready) continue; if (a.owns(x, z)) return a; const d = a.dist(x, z); if (d < m) { m = d; r = a; } } return r; }
   _key(x, z) { return (Math.floor(x / 10) + 2048) * 8192 + Math.floor(z / 10) + 4096; }
   _ins(x0, z0, x1, z1, i) {
     const L = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(L / 4) + 1; let last = -1;
     for (let k = 0; k <= n; k++) { const q = this._key(x0 + (x1 - x0) * k / n, z0 + (z1 - z0) * k / n); if (q !== last) { if (!this.grid.has(q)) this.grid.set(q, []); const g = this.grid.get(q); if (!g.includes(i)) g.push(i); last = q; } }
   }
   _pt(x, z, r) { const q = this._key(x, z); if (!this.tgrid.has(q)) this.tgrid.set(q, []); this.tgrid.get(q).push(x, z, r); }
-  height(x, z) {  // identical to the rendered triangulation
-    const fx = Math.min(Math.max((x - this.x0) / 2, 0), this.gw - 1.001), fz = Math.min(Math.max((z - this.z0) / 2, 0), this.gh - 1.001), i = fx | 0, j = fz | 0, a = fx - i, b = fz - j, h = this.h, k = j * this.gw + i;
-    return a + b <= 1 ? h[k] + (h[k + 1] - h[k]) * a + (h[k + this.gw] - h[k]) * b : h[k + this.gw + 1] + (h[k + this.gw] - h[k + this.gw + 1]) * (1 - a) + (h[k + 1] - h[k + this.gw + 1]) * (1 - b);
+  height(x, z) { return this.near(x, z).height(x, z); }
+  surface(x, z) { return SURF[Math.round(this.near(x, z)._s(x, z, 0) / 40)]; }
+  forest(x, z) { let s = 0; for (const [a, b] of [[0, 0], [15, 0], [-15, 0], [0, 15], [0, -15]]) s += this.near(x + a, z + b)._s(x + a, z + b, 1); return s / 1275; }
+  water(x, z) { return this.near(x, z)._s(x, z, 2) > 128; }
+  _open(x, z) { return [[RIM, 0], [-RIM, 0], [0, RIM], [0, -RIM]].every(([a, b]) => this.areas.some(q => q.ready && inBox(q, x + a, z + b))); }
+  /** keep p on loaded ground, coming from (ox, oz). Returns 0: free, 1: end of the map, 2: the next village is still on its way */
+  hold(p, ox, oz) {
+    if (this._open(p.x, p.z)) return 0; const { x, z } = p;
+    if (this._open(ox, z)) p.x = ox; else if (this._open(x, oz)) p.z = oz; else if (this._open(ox, oz)) { p.x = ox; p.z = oz; }
+    else { const a = this.near(x, z); p.x = Math.min(a.x1 - RIM, Math.max(a.x0 + RIM, x)); p.z = Math.min(a.z1 - RIM, Math.max(a.z0 + RIM, z)); }
+    return [[RIM, 0], [-RIM, 0], [0, RIM], [0, -RIM]].every(([a, b]) => this.areas.some(q => inBox(q, x + a, z + b))) ? 2 : 1;
   }
-  _s(x, z, c) { const i = Math.min(this.sw - 1, Math.max(0, Math.floor(x - this.x0))), j = Math.min(this.sh - 1, Math.max(0, Math.floor(z - this.z0))); return this.surf[(j * this.sw + i) * 4 + c]; }
-  surface(x, z) { return SURF[Math.round(this._s(x, z, 0) / 40)]; }
-  forest(x, z) { let s = 0; for (const [a, b] of [[0, 0], [15, 0], [-15, 0], [0, 15], [0, -15]]) s += this._s(x + a, z + b, 1); return s / 1275; }
-  water(x, z) { return this._s(x, z, 2) > 128; }
   street(x, z) {
     let best = 14, r = null;
-    for (const s of this.meta.streets) { if (x < s.b[0] || x > s.b[2] || z < s.b[1] || z > s.b[3]) continue;
+    for (const a of this.areas) if (a.dist(x, z) < 30) for (const s of a.meta.streets) { if (x < s.b[0] || x > s.b[2] || z < s.b[1] || z > s.b[3]) continue;
       for (let i = 0; i + 3 < s.p.length; i += 2) { const ax = s.p[i], az = s.p[i + 1], dx = s.p[i + 2] - ax, dz = s.p[i + 3] - az, t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))), d = Math.hypot(ax + dx * t - x, az + dz * t - z) + (s.h ? 0 : 1.5); if (d < best) { best = d; r = { s, d, x: ax + dx * t, z: az + dz * t, dx, dz }; } } }
     return r;
   }
-  nearestRoad(x, z) { let b = 1e9, r = null; for (const s of this.meta.streets) if (s.h) for (let i = 0; i + 3 < s.p.length; i += 2) { const ax = s.p[i], az = s.p[i + 1], dx = s.p[i + 2] - ax, dz = s.p[i + 3] - az, t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))), px = ax + dx * t, pz = az + dz * t, d = Math.hypot(px - x, pz - z); if (d < b) { b = d; r = { x: px, z: pz, yaw: Math.atan2(-dx, -dz) }; } } return r; }
+  /** a point one can stand on: streets run on past the edge of the map */
+  nearestRoad(x, z) { let b = 1e9, r = null; for (const a of this.areas) if (a.dist(x, z) < b) for (const s of a.meta.streets) if (s.h && x > s.b[0] - b && x < s.b[2] + b && z > s.b[1] - b && z < s.b[3] + b) for (let i = 0; i + 3 < s.p.length; i += 2) { const ax = s.p[i], az = s.p[i + 1], dx = s.p[i + 2] - ax, dz = s.p[i + 3] - az, t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))), px = ax + dx * t, pz = az + dz * t, d = Math.hypot(px - x, pz - z); if (d < b && this.at(px, pz)) { b = d; r = { x: px, z: pz, yaw: Math.atan2(-dx, -dz) }; } } return r; }
   /** push a circle out of walls, trunks and poles; returns hit normal*depth or null */
   collide(p, rad) {
     let hit = null; const X = Math.floor(p.x / 10), Z = Math.floor(p.z / 10);

@@ -103,7 +103,7 @@ export class Hud {
 
     this._bounds = null;
     this._places = [];
-    this._image = null;
+    this._maps = [];
 
     this._pose = { x: 0, z: 0, yaw: 0, time: this.settings.time };
     this._shown = { speed: -1, dist: -1, alt: null, minute: -1, fps: -1, quality: '', surface: '' };
@@ -267,19 +267,20 @@ export class Hud {
     this._dpr = dpr;
   }
 
-  setWorld({ bounds, minimapUrl, places = [] } = {}) {
+  /** maps: one {url, bounds} per village, the older ones drawn on top */
+  setWorld({ bounds, maps = [], places = [] } = {}) {
     this._bounds = bounds || null;
     this._places = places;
-    this._image = null;
+    this._maps = [];
     this._dirty = true;
-    if (minimapUrl) {
+    for (const [k, m] of maps.entries()) {
       const img = new Image();
       img.onload = () => {
-        this._image = img;
+        this._maps[maps.length - 1 - k] = { img, b: m.bounds };
         this._dirty = true;
         if (this._mapOpen) this._drawMap();
       };
-      img.src = minimapUrl;
+      img.src = m.url;
     }
     this.setPlaces(places);
     if (this._mapOpen) this._fitMap();
@@ -415,13 +416,12 @@ export class Hud {
 
     const cos = Math.cos(yaw);
     const sin = Math.sin(yaw);
-    if (this._image && this._bounds) {
-      const b = this._bounds;
+    if (this._maps.length) {
       ctx.translate(c, c);
       ctx.rotate(yaw);
       ctx.scale(scale, scale);
       ctx.translate(-x, -z);
-      ctx.drawImage(this._image, b.x0, b.z0, b.x1 - b.x0, b.z1 - b.z0);
+      for (const m of this._maps) if (m) ctx.drawImage(m.img, m.b.x0, m.b.z0, m.b.x1 - m.b.x0, m.b.z1 - m.b.z0);
       this.overlay?.(ctx, scale);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.lineCap = 'butt';
@@ -467,7 +467,7 @@ export class Hud {
   _buildMap() {
     const overlay = el('section', 'hv-overlay hv-map');
     overlay.setAttribute('role', 'dialog');
-    overlay.setAttribute('aria-label', 'Map of Houtvenne');
+    overlay.setAttribute('aria-label', 'Map');
     const stage = el('div', 'hv-map-stage');
     const canvas = el('canvas');
     const pins = el('div', 'hv-pins');
@@ -475,7 +475,7 @@ export class Hud {
 
     const head = el('header', 'hv-map-head');
     const title = el('div');
-    title.append(el('h2', '', 'Houtvenne'), el('p', 'hv-if-keys', 'Drag to pan, scroll to zoom, pick a place to ride from there'), el('p', 'hv-if-touch', 'Drag to pan, pinch to zoom, tap a place to ride from there'));
+    title.append(el('h2', '', 'Map'), el('p', 'hv-if-keys', 'Drag to pan, scroll to zoom, pick a place to ride from there'), el('p', 'hv-if-touch', 'Drag to pan, pinch to zoom, tap a place to ride from there'));
     const tools = el('div', 'hv-map-tools');
     const zoomIn = button('hv-btn hv-btn-square', '+', () => this._zoomMap(1.4));
     zoomIn.setAttribute('aria-label', 'Zoom in');
@@ -631,8 +631,8 @@ export class Hud {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, this._mapW, this._mapH);
     ctx.translate(this._mapW / 2, this._mapH / 2);
-    if (this._image && b) {
-      ctx.drawImage(this._image, (b.x0 - v.cx) * v.s, (b.z0 - v.cz) * v.s, (b.x1 - b.x0) * v.s, (b.z1 - b.z0) * v.s);
+    if (this._maps.length && b) {
+      for (const m of this._maps) if (m) ctx.drawImage(m.img, (m.b.x0 - v.cx) * v.s, (m.b.z0 - v.cz) * v.s, (m.b.x1 - m.b.x0) * v.s, (m.b.z1 - m.b.z0) * v.s);
       ctx.save();
       ctx.scale(v.s, v.s);
       ctx.translate(-v.cx, -v.cz);

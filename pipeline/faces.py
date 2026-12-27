@@ -73,7 +73,7 @@ tr=unary_union([LineString(c) for c,d in ways if len(c)>1 and any(k.startswith('
 long_=lambda f:f.length>80 and 2*f.area/f.length<5
 cyc=[i for i,(f,k,c) in enumerate(out) if (k in('track','pave') and hue(c)[0]>.045 and hue(c)[1]<.02 and long_(f) and f.intersection(rds).area>.6*f.area)
      or (k=='pave' and hue(c)[0]>.03 and long_(f) and f.intersection(tr).area>.7*f.area)]
-GREY=Point(CX-14,CY+211); cyc=[i for i in cyc if out[i][0].distance(GREY)>4]          # the shoulder along the field in Vennekensstraat is plain grey in the photo
+GREY=Point(CX-14,CY+211) if HOME else Point(0,0); cyc=[i for i in cyc if out[i][0].distance(GREY)>4]          # the shoulder along the field in Vennekensstraat is plain grey in the photo
 for i in cyc: f,k,c=out[i]; out[i]=(f,'red',c); print('cycle path',k,round(f.area),round(f.length),round(f.centroid.x-CX),round(CY-f.centroid.y))
 if cyc:
     u=unary_union([out[i][0] for i in cyc]).buffer(.4)
@@ -109,9 +109,12 @@ if os.path.exists(W_+'btypes.pkl'):
             v=e.length*.2-q.distance(mid)
             if best is None or v>best[0]: best=(v,e)
         if best: a,b=[Point(p) for p in best[1].coords]; pr=lambda p:q.exterior.interpolate(q.exterior.project(p)); fc.append(unary_union([a,b,pr(a),pr(b)]).convex_hull.buffer(.4))
-    fc.append(unary_union([g for g,_,o,_ in F if ty.get(o)=='school']).convex_hull)
+    sc=unary_union([g.buffer(0 if HOME else 15) for g,_,o,_ in F if ty.get(o)=='school'])                    # elsewhere: one yard per school
+    fc+=[sc.convex_hull] if HOME else [q.convex_hull.buffer(-15) for q in(sc.geoms if hasattr(sc,'geoms') else [sc]) if not q.is_empty]
     fc.append(Polygon([(CX+x,CY-z) for x,z in((-103,80),(-84,61),(-69,70),(-90,95))]))
-    from streetfronts import PAVED, quad                       # forecourts of the pinned places, up to the carriageway
+    from streetfronts import PAVED, quad
+    if not HOME: PAVED=HAND('PAVED')
+                         # forecourts of the pinned places, up to the carriageway
     rd=[f for f,k,_ in out if k in('road','red')]; rt_=STRtree(rd)
     for F_,*q in PAVED: p=Polygon([(CX+x,CY-z) for x,z in quad(F_,*q)]); p=p.difference(unary_union([rd[i] for i in rt_.query(p)])); fc+=[k for k in(p.geoms if hasattr(p,'geoms') else [p]) if k.geom_type=='Polygon' and k.area>1]
     out+=[(f,'pave',None) for f in fc if f.geom_type=='Polygon']; print('forecourts',len(fc))
