@@ -190,6 +190,7 @@ for e in osm.iter('node'):
     x,y=nodes[e.get('id')]
     if not inside(x,y,8): continue
     dist,dr,q,p,_=road_at(x,y); z=G(x,y); M=cell(x,y)[0]; k=d.get('amenity') or d.get('barrier') or d.get('highway') or d.get('man_made') or d.get('historic') or d.get('railway')
+    if not HOME and any(math.dist((x-CX,CY-y),q_)<3 for q_ in HAND('NOPROP')): continue
     if k=='bollard': cyl(M,x,y,z,.075,.85,PAINT,(.05,.05,.05)); cyl(M,x,y,z+.66,.078,.1,PAINT,(.75,.75,.73))
     elif k=='bench':
         obox(M,x,y,z+.42,dr,1.8,.06,.45,WOOD,(.34,.22,.13)); n_=(dr[1],-dr[0]); s_=1 if (q[0]-x)*n_[0]+(q[1]-y)*n_[1]<0 else -1; obox(M,x+n_[0]*.24*s_,y+n_[1]*.24*s_,z+.55,dr,1.8,.38,.05,WOOD,(.34,.22,.13))
@@ -290,5 +291,6 @@ park=[]
 for k,g,d in land:
     if k=='parking' and g.area>40: r=g.minimum_rotated_rectangle; c=np.array(r.exterior.coords)[:4]; park.append([round(v,1) for q in c for v in(q[0]-CX,CY-q[1])])
 pitch=[[d.get('sport',''),[round(v,1) for q in list(g.minimum_rotated_rectangle.exterior.coords)[:4] for v in(q[0]-CX,CY-q[1])]] for k,g,d in land if k=='pitch']
+if not HOME: pitch=[[k,q if math.dist(q[:2],q[2:4])<=math.dist(q[2:4],q[4:6]) else q[2:]+q[:2]] for k,q in pitch if not any(math.dist(p,((q[0]+q[4])/2,(q[1]+q[5])/2))<25 for p in HAND('NOPITCH'))]      # goal line first; without the disused fields
 json.dump(dict(bounds=dict(x0=X0-CX,z0=CY-Y1,x1=X1-CX,z1=CY-Y0),gw=hm.shape[1],gh=hm.shape[0],streets=streets,places=places,poles=[[round(v,2) for v in p] for p in P_],wires=wires,pcells=ci,parking=park,pitches=pitch,spawn=ll(51.04095,4.80755) if HOME else [AREAS[AREA]['church'][0]-CX,CY-AREAS[AREA]['church'][1]]),open(OUT+'meta.json','w'))
 print(places)

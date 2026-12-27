@@ -95,6 +95,12 @@ for s,p in segs:
     w=1.25 if p['LBLMORF'].startswith('wandel') else (1.9 if paved else 1.45)
     extra.append((r.buffer(w,cap_style=2),'road' if paved else 'track',None))
 out+=extra
+if not HOME:                                                                # street parts the land register or the aerial photo labels wrongly
+    at_=lambda x,z:next(i for i,(f,k,_) in enumerate(out) if k in('road','pave','red') and f.contains(Point(CX+x,CY-z)))
+    for x,z,k in HAND('KIND'): i=at_(x,z); out[i]=(out[i][0],k,out[i][2])
+    for x,z,x1,z1,w in HAND('RED'):                                         # red cycle strip, w wide, on the pavement at x,z along the carriageway at x1,z1
+        i=at_(x,z); f,_,c=out[i]; b=out[at_(x1,z1)][0].buffer(w); ps=lambda g:[q for q in getattr(g,'geoms',[g]) if q.geom_type=='Polygon' and q.area>.3]
+        out[i:i+1]=[(q,'red',c) for q in ps(f.intersection(b))]+[(q,'pave',c) for q in ps(f.difference(b))]
 # paved forecourts of shops and public buildings, the school yard and the hall's car park (gardens in the land register)
 if os.path.exists(W_+'btypes.pkl'):
     ty=pickle.load(open(W_+'btypes.pkl','rb')); F=pickle.load(open(W_+'bfeats.pkl','rb')); hard=[f for f,k,_ in out if k in('road','pave')]; ht2=STRtree(hard); fc=[]

@@ -11,6 +11,10 @@
 | `PAVED`, `SEEN` | forecourts `(frame,s0,s1,t0,t1)`, paved polygons | faces, yards |
 | `GREEN` | `(hedges, trees, circles to clear)` | nature |
 | `NOCAR` | `(frame,s,t,radius)` no parked cars here | life |
+| `KIND`, `RED` | `(x, z, kind)` corrected street part, `(x, z, carriageway x, z, width)` red cycle strip | faces |
+| `NOPROP` | `(x, z)` mapped street furniture that is not there | nature |
+| `FLAT` | `([(x,z), ..], margin)` ground levelled since the height scan | ground |
+| `NOPITCH` | `[(x,z)]` middle of sports fields that are no longer there | nature |
 | `CONC`, `WIRED`, `SECOND`, `CENTRE` | names of streets: concrete, with overhead wires, with edge lines, with a centre line. Without them they are read from OpenStreetMap | nature, marks |
 | `PLACES`, `MOVED`, `GONE` | extra places on the map, corrections `{name: dict}`, names to leave out | nature |
 | `START`, `RIDES`, `PIGEONS`, `SECRET`, `TEXT` | goals of the village | goals |

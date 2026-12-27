@@ -1,6 +1,6 @@
 # Houtvenne in 3D
 
-A bicycle ride through a 3D replica of Houtvenne (Hulshout, Belgium): 2.35 x 4.2 km, built from open geodata. The neighbouring village of Ramsel joins it in the south-east (2 x 2.4 km) as a first version: real streets, terrain, buildings and trees, without hand-made fronts yet.
+A bicycle ride through a 3D replica of Houtvenne (Hulshout, Belgium): 2.35 x 4.2 km, built from open geodata. The neighbouring village of Ramsel joins it in the south-east (2 x 2.4 km) with its church, shops, schools and other pinned places modelled by hand after how they look on site.
 
 **Play online:** https://opivankristovi.github.io/houtvenne-3d/ (computer, tablet or recent phone; loads map data while you ride)
 
