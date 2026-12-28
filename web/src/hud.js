@@ -26,6 +26,7 @@ const TOUCH_CONTROLS = [
   ['Left thumb', 'Slide left or right to steer'],
   ['Pedal', 'Hold to ride'],
   ['Sprint', 'Slide up from Pedal'],
+  ['Bell', 'Tap to ring; calls lost pigeons'],
   ['Brake', 'Hold; reverses when stopped'],
   ['Drag the view', 'Look around'],
   ['Pinch', 'Zoom'],

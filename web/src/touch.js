@@ -48,6 +48,7 @@ export class TouchControls {
   _pedals(root) {
     const box = this.box = node('div', 'hv-pedals', root); this.held = new Map(); this.btn = {};
     for (const [id, label] of [['sprint', 'Sprint'], ['brake', 'Brake'], ['pedal', 'Pedal']]) { const b = node('div', 'hv-pedal hv-pedal-' + id, box); b.textContent = label; b.setAttribute('role', 'button'); b.setAttribute('aria-label', label); this.btn[id] = b; }
+    const bell = node('button', 'hv-pedal hv-pedal-bell', box); bell.type = 'button'; bell.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON.bell}</svg>Bell`; this._tap(bell, 'Space'); // within reach of the thumb: pigeons are caught while riding
     // a thumb can slide from one pedal to the next without lifting
     const hit = e => { let best = null, d = 1.3; for (const id in this.btn) { const r = this.btn[id].getBoundingClientRect(), k = Math.hypot(e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2) / (r.width / 2); if (k < d) { d = k; best = id; } } return best; };
     box.addEventListener('pointerdown', e => { e.preventDefault(); box.setPointerCapture(e.pointerId); this.held.set(e.pointerId, hit(e)); this._sync(); });
@@ -61,7 +62,7 @@ export class TouchControls {
 
   _tools(root) {
     const row = node('div', 'hv-tools', root);
-    for (const [icon, label, code] of [['bell', 'Bell', 'Space'], ['camera', 'Change camera', 'KeyC'], ['light', 'Lights', 'KeyL'], ['pause', 'Pause and settings', 'Escape']]) {
+    for (const [icon, label, code] of [['camera', 'Change camera', 'KeyC'], ['light', 'Lights', 'KeyL'], ['pause', 'Pause and settings', 'Escape']]) {
       const b = node('button', 'hv-tool', row); b.type = 'button'; b.setAttribute('aria-label', label); b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[icon]}</svg>`; this._tap(b, code);
     }
   }

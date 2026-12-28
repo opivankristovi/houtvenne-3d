@@ -377,6 +377,8 @@
 .hv-pedal-pedal { right: 8px; bottom: 8px; width: 96px; height: 96px; font-size: 17px; border: 2px solid var(--hv-amber); }
 .hv-pedal-brake { right: 112px; bottom: 8px; }
 .hv-pedal-sprint { right: 19px; bottom: 112px; }
+.hv-pedal-bell { right: 107px; bottom: 95px; width: 62px; height: 62px; padding: 0; align-content: center; color: var(--hv-text); font-family: inherit; font-size: 12px; line-height: 1.1; touch-action: none; }
+.hv-pedal-bell svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .hv-pedal.is-held { background: var(--hv-amber); border-color: var(--hv-amber); color: var(--hv-ink); }
 .hv-tools { top: var(--hv-t); right: var(--hv-r); display: flex; gap: 6px; }
 .hv-tool { width: 46px; height: 46px; padding: 0; border-radius: 50%; border: 1px solid var(--hv-line); background: var(--hv-bg); color: var(--hv-text); touch-action: none; }
