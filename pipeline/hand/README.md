@@ -12,7 +12,7 @@
 | `GREEN` | `(hedges, trees, circles to clear)` | nature |
 | `NOCAR` | `(frame,s,t,radius)` no parked cars here | life |
 | `KIND`, `RED` | `(x, z, kind)` corrected street part, `(x, z, carriageway x, z, width)` red cycle strip | faces |
-| `PATHS` | `([(x,z), ..], width, kind)` path that the land register does not draw apart from its verge; `road` is asphalt | faces, ground |
+| `PATHS` | `([(x,z), ..], width, kind)` path that the land register does not draw apart from its verge; `road` is asphalt, `verge` a green island cut out of the road | faces, ground |
 | `NOPROP` | `(x, z)` mapped street furniture that is not there | nature |
 | `FLAT` | `([(x,z), ..], margin)` ground levelled since the height scan | ground |
 | `NOPITCH` | `[(x,z)]` middle of sports fields that are no longer there | nature |

@@ -10,7 +10,7 @@ AREAS={
  'houtvenne':   dict(name='Houtvenne',   rect=(179300,190850,181650,195050),church=(180856,192484)),
  'ramsel':      dict(name='Ramsel',      rect=(181550,190350,183650,192750),church=(182572,191451)),
  'westmeerbeek':dict(name='Westmeerbeek',rect=(181550,192650,183650,195050),church=(182696,194571)),
- 'booischot':   dict(name='Booischot',   rect=(177300,192250,179400,194650),church=(178730,193663)),
+ 'booischot':   dict(name='Booischot',   rect=(177300,192250,179400,194650),church=(178778,193706)),
  'begijnendijk':dict(name='Begijnendijk',rect=(177800,188950,180400,190950),church=(179006,189993))}
 AREA=os.environ.get('AREA','houtvenne'); HOME=AREA=='houtvenne'; _d='' if HOME else AREA+'/'
 DATA=ROOT+'/web/public/data/'; R=ROOT+'/data/raw/'+_d; W_=ROOT+'/data/work/'+_d; OUT=DATA+_d

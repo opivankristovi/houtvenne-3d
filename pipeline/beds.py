@@ -8,7 +8,7 @@ def find(reds,roads,lines):
     """dark, narrow, straight patches in a red strip, parallel to the street and against the carriageway -> list of rectangles"""
     o=np.load(W_+'ortho.npy',mmap_mode='r'); rt=STRtree(roads); lt=STRtree(lines); out=[]
     for f in reds:
-        x0,y0,x1,y1=f.bounds; a,b=int((x0-X0)/RES)-4,int((Y1-y1)/RES)-4; w,h=int((x1-x0)/RES)+10,int((y1-y0)/RES)+10; q=np.asarray(o[b:b+h,a:a+w]).astype(np.float32)
+        x0,y0,x1,y1=f.bounds; a,b=int((x0-X0)/RES)-4,int((Y1-y1)/RES)-4; w,h=int((x1-x0)/RES)+10,int((y1-y0)/RES)+10; a,b=max(0,a),max(0,b); w,h=min(w,o.shape[1]-a),min(h,o.shape[0]-b); q=np.asarray(o[b:b+h,a:a+w]).astype(np.float32)
         im=Image.new('L',(w,h),0); ImageDraw.Draw(im).polygon([((x-X0)/RES-a,(Y1-y)/RES-b) for x,y in f.exterior.coords],fill=1); m=np.asarray(im)>0
         r=(q[...,0]-(q[...,1]+q[...,2])/2)/(q.sum(2)+1); l=q.mean(2); red=m&(r>.035)&(l>95)
         if red.sum()<40: continue

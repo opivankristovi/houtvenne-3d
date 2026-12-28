@@ -28,7 +28,7 @@ Ramsel has goals of its own: places, 16 pigeons, streets and four timed rides, o
 ## Rebuilding the data
 Python environment `.venv`; `python pipeline/build.py houtvenne` or `python pipeline/build.py ramsel` runs every step for one village; add the name of a step to start there. A single step for another village than Houtvenne: set `AREA=ramsel` first.
 
-**Villages.** `pipeline/common.py` lists the villages and their rectangles; Westmeerbeek, Booischot and Begijnendijk are prepared but not built. Each has its own folder in `data/raw`, `data/work` and `web/public/data` (Houtvenne is in the root of these). What is set by hand for a village goes in `pipeline/hand/<id>.py`, see `pipeline/hand/README.md`. A village overlaps the ones listed before it by 100 m and takes over exactly at their edge, so build them in that order; rebuilding an earlier village means rebuilding its later neighbours too. The game reads `areas.json` and loads a village when the rider comes near.
+**Villages.** `pipeline/common.py` lists the villages and their rectangles; Ramsel, Westmeerbeek and Booischot are built, Begijnendijk is prepared but not built. Each has its own folder in `data/raw`, `data/work` and `web/public/data` (Houtvenne is in the root of these). What is set by hand for a village goes in `pipeline/hand/<id>.py`, see `pipeline/hand/README.md`. A village overlaps the ones listed before it by 100 m and takes over exactly at their edge, so build them in that order; rebuilding an earlier village means rebuilding its later neighbours too. The game reads `areas.json` and loads a village when the rider comes near.
 
 ## Sources
 (c) OpenStreetMap contributors (ODbL). Digitaal Vlaanderen: GRB, DHMV II, orthophoto. Code uses Three.js (MIT).
