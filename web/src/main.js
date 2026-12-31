@@ -43,9 +43,12 @@ let scale = 1, slow = 0; // render resolution drops automatically when the frame
 function adapt(raw) { if (document.hidden || manual || raw > .4) { slow = 0; return; } slow = raw > (COARSE ? 1 / 27 : 1 / 40) ? slow + raw : Math.max(0, slow - raw * 2); if (slow > 2.5 && scale > .62) { scale *= .87; slow = -2; resize(); } }
 function resize() { const w = innerWidth, h = innerHeight; renderer.setPixelRatio((COARSE ? Math.min(devicePixelRatio, 1.1 + q.px * .5) : q.px > 1 ? Math.min(Math.max(devicePixelRatio, 1), q.px) : q.px) * scale); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); csm.updateFrustums(); post.setSize(canvas.width, canvas.height); }
 addEventListener('resize', resize);
-// ---- villages arrive while riding: everything is fetched first, then it joins the world in one go
+// ---- villages arrive while riding: everything is fetched first, then it joins the world in a few steps with
+// some frames in between (all at once made the picture stand still for a second), one village after the other
+const breathe = () => new Promise(s => setTimeout(s, 250)); let joining = Promise.resolve();
+async function joinArea(a, w, g, l) { for (const t of [w.galb, g]) { renderer.initTexture(t); await breathe(); } village.join(a); if (a.heightTex) renderer.initTexture(a.heightTex); await breathe(); world.add(a, w); const part = world.parts.at(-1); await breathe(); veg.add(part, g); await breathe(); life.add(a, l); life.setEnv(envRT.texture); await breathe(); }
 let going = 0;
-function fetchArea(a) { return a.ready ? null : a.task ||= Promise.all([a.load(), world.fetch(a), veg.fetch(a), life.fetch(a)]).then(([, w, g, l]) => { village.join(a); world.add(a, w); veg.add(world.parts.at(-1), g); life.add(a, l); life.setEnv(envRT.texture); }).catch(e => { console.warn(a.name, e); a.late = performance.now() + 5000; a.task = null; }); }
+function fetchArea(a) { return a.task ||= a.ready ? null : Promise.all([a.load(), world.fetch(a), veg.fetch(a), life.fetch(a)]).then(([, w, g, l]) => { const t = joining.then(() => joinArea(a, w, g, l)); joining = t.catch(() => {}); return t; }).catch(e => { console.warn(a.name, e); a.late = performance.now() + 5000; a.task = null; }); }
 function approach() { for (const a of village.areas) if (!a.ready && !a.task && !(a.late > performance.now()) && a.dist(rider.p.x, rider.p.z) < (q.lite ? 450 : 650)) fetchArea(a); }
 /** put the rider somewhere once the houses around that place are there; go(): the actual move */
 async function travel(x, z, go) {

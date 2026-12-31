@@ -25,7 +25,9 @@ export async function arrayTex(file, srgb, aniso = 8, lite = false) {
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = aniso; t.needsUpdate = true; if (lite) t.onUpdate = () => { t.image.data = null; t.onUpdate = null; };
   return t;
 }
-const SURF = ['ground', 'grass', 'gravel', 'paving', 'cycle', 'road', 'road'], RIM = 30; // RIM: metres one cannot ride along the outer edge
+const SURF = ['ground', 'grass', 'gravel', 'paving', 'cycle', 'road', 'road'], RIM = 30, // RIM: metres one cannot ride along the outer edge
+  NARROW = [[225, 1580, 325, 1640, 8]], // x0, z0, x1, z1, metres: less where a street between two villages runs close to it (Hoekheide, on the way from Begijnendijk to Ramsel)
+  around = (x, z) => { const m = NARROW.find(n => x > n[0] && x < n[2] && z > n[1] && z < n[3])?.[4] ?? RIM; return [[m, 0], [-m, 0], [0, m], [0, -m]]; };
 const inBox = (b, x, z, m = 0) => x >= b.x0 - m && x <= b.x1 + m && z >= b.z0 - m && z <= b.z1 + m;
 /** one village: a rectangle of baked data. `data` tells the heights, trees and walls have arrived; streets and places are known from the start */
 class Area {
@@ -35,6 +37,8 @@ class Area {
   }
   /** does this point belong to this village (and not to an older one it overlaps)? */
   owns(x, z) { return inBox(this, x, z) && !this.older.some(b => x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1); }
+  /** the limits within which the street masks are used: 1.8 m inside the map, but right up to a side where a younger village takes over (pipeline/join.py) */
+  sides(all) { const L = all.slice(all.indexOf(this) + 1).filter(b => b.x0 < this.x1 && b.x1 > this.x0 && b.z0 < this.z1 && b.z1 > this.z0), m = f => L.some(f) ? 0 : 1.8; this.lim = [this.x0 + m(b => b.x0 < this.x0), this.z0 + m(b => b.z0 < this.z0), this.x1 - m(b => b.x1 > this.x1), this.z1 - m(b => b.z1 > this.z1)]; }
   dist(x, z) { return Math.hypot(Math.max(this.x0 - x, 0, x - this.x1), Math.max(this.z0 - z, 0, z - this.z1)); }
   async load() {
     const d = this.dir, { gw, gh } = this, [hb, sb, cb, tb, rb] = await Promise.all([buf(d + 'height.bin'), bitmap(d + 'surf.png'), buf(d + 'colliders.bin'), buf(d + 'trees.bin'), buf(d + 'shrubs.bin')]);
@@ -50,7 +54,7 @@ class Area {
 }
 export class Village {
   async load(progress) {
-    this.areas = []; for (const a of await json('areas.json')) this.areas.push(new Area(a, this.areas)); await Promise.all(this.areas.map(a => a.open())); this.home = this.areas[0]; this.meta = this.home.meta; progress(.05, 'Terrain');
+    this.areas = []; for (const a of await json('areas.json')) this.areas.push(new Area(a, this.areas)); for (const a of this.areas) a.sides(this.areas); await Promise.all(this.areas.map(a => a.open())); this.home = this.areas[0]; this.meta = this.home.meta; progress(.05, 'Terrain');
     this.grid = new Map(); this.tgrid = new Map(); this.col = new Float32Array(0); this.all = this.areas.reduce((b, a) => ({ x0: Math.min(b.x0, a.x0), z0: Math.min(b.z0, a.z0), x1: Math.max(b.x1, a.x1), z1: Math.max(b.z1, a.z1) }), { x0: 1e9, z0: 1e9, x1: -1e9, z1: -1e9 });
     await this.open(this.home); progress(.12, 'Terrain');
   }
@@ -75,13 +79,13 @@ export class Village {
   surface(x, z) { return SURF[Math.round(this.near(x, z)._s(x, z, 0) / 40)]; }
   forest(x, z) { let s = 0; for (const [a, b] of [[0, 0], [15, 0], [-15, 0], [0, 15], [0, -15]]) s += this.near(x + a, z + b)._s(x + a, z + b, 1); return s / 1275; }
   water(x, z) { return this.near(x, z)._s(x, z, 2) > 128; }
-  _open(x, z) { return [[RIM, 0], [-RIM, 0], [0, RIM], [0, -RIM]].every(([a, b]) => this.areas.some(q => q.ready && inBox(q, x + a, z + b))); }
+  _open(x, z) { return around(x, z).every(([a, b]) => this.areas.some(q => q.ready && inBox(q, x + a, z + b))); }
   /** keep p on loaded ground, coming from (ox, oz). Returns 0: free, 1: end of the map, 2: the next village is still on its way */
   hold(p, ox, oz) {
     if (this._open(p.x, p.z)) return 0; const { x, z } = p;
     if (this._open(ox, z)) p.x = ox; else if (this._open(x, oz)) p.z = oz; else if (this._open(ox, oz)) { p.x = ox; p.z = oz; }
     else { const a = this.near(x, z); p.x = Math.min(a.x1 - RIM, Math.max(a.x0 + RIM, x)); p.z = Math.min(a.z1 - RIM, Math.max(a.z0 + RIM, z)); }
-    return [[RIM, 0], [-RIM, 0], [0, RIM], [0, -RIM]].every(([a, b]) => this.areas.some(q => inBox(q, x + a, z + b))) ? 2 : 1;
+    return around(x, z).every(([a, b]) => this.areas.some(q => inBox(q, x + a, z + b))) ? 2 : 1;
   }
   street(x, z) {
     let best = 14, r = null;

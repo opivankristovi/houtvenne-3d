@@ -4,7 +4,8 @@ from multiprocessing import Pool
 from common import *
 from scipy import ndimage as nd
 TS=500; N=1024
-def job(ij):
+def cuts(ij):
+    """the three pictures of one tile: ground colour, street masks, track + vegetation masks"""
     i,j=ij                                    # i east, j south
     faces=pickle.load(open(W_+'faces.pkl','rb'))
     ax,ay=X0+i*TS,Y1-j*TS                      # tile NW corner
@@ -35,7 +36,9 @@ def job(ij):
     def cut(a,c):
         t=np.asarray(a[y:y+s,x:x+s]); pw=[(0,s-t.shape[0]),(0,s-t.shape[1])]+([(0,0)] if t.ndim==3 else [])
         return Image.fromarray(np.pad(t,pw,mode='edge')).resize((N,N),Image.BICUBIC)
-    cut(alb,3).save(OUT+f'alb_{i}_{j}.jpg',quality=88,subsampling=0)
-    Image.fromarray(A).save(OUT+f'ma_{i}_{j}.png'); Image.fromarray(np.dstack([tr,np.asarray(cut(de,1)),np.asarray(cut(wi,1))])).save(OUT+f'mb_{i}_{j}.png')
+    return np.asarray(cut(alb,3)),A,np.dstack([tr,np.asarray(cut(de,1)),np.asarray(cut(wi,1))])
+def save(ij,a,m,b):
+    i,j=ij; Image.fromarray(a).save(OUT+f'alb_{i}_{j}.jpg',quality=88,subsampling=0); Image.fromarray(m).save(OUT+f'ma_{i}_{j}.png'); Image.fromarray(b).save(OUT+f'mb_{i}_{j}.png')
+def job(ij): save(ij,*cuts(ij))
 if __name__=='__main__':
     with Pool(6) as p: p.map(job,[(i,j) for i in range((WM+TS-1)//TS) for j in range((HM+TS-1)//TS)],chunksize=1)

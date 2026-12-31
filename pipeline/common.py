@@ -17,6 +17,7 @@ DATA=ROOT+'/web/public/data/'; R=ROOT+'/data/raw/'+_d; W_=ROOT+'/data/work/'+_d;
 os.makedirs(R,exist_ok=True)
 os.makedirs(W_,exist_ok=True); os.makedirs(OUT,exist_ok=True)
 X0,Y0,X1,Y1=AREAS[AREA]['rect']; OLDER=[(k,a['rect']) for k,a in list(AREAS.items())[:list(AREAS).index(AREA)] if a['rect'][0]<X1 and a['rect'][2]>X0 and a['rect'][1]<Y1 and a['rect'][3]>Y0]
+YOUNGER=[(k,a['rect']) for k,a in list(AREAS.items())[list(AREAS).index(AREA)+1:] if a['rect'][0]<X1 and a['rect'][2]>X0 and a['rect'][1]<Y1 and a['rect'][3]>Y0 and os.path.exists(DATA+k+'/surf.png')]
 def own(x,y,m=0):
     """does a thing at x,y belong to this village, m metres from the map edge? An earlier village kept everything up to m metres from its
     own edge, so along a shared border this one takes over exactly there"""
